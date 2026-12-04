@@ -1,9 +1,1 @@
-{
-  "/_app": "pages/_app.js",
-  "/_error": "pages/_error.js",
-  "/_document": "pages/_document.js",
-  "/": "pages/index.js",
-  "/khel": "pages/khel.js",
-  "/my-shakha": "pages/my-shakha.js",
-  "/baudhik": "pages/baudhik.js"
-}
+{}

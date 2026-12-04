@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import Layout from '@/components/Layout';
 import DashboardSidebar, { SidebarItem } from '@/components/DashboardSidebar';
 import ActivityStatsPanel from '@/components/ActivityStatsPanel';
+import AdminRoleManager from '@/components/AdminRoleManager';
 import ParticipationStats from '@/components/ParticipationStats';
 import ShakhaLeadersCard from '@/components/ShakhaLeadersCard';
 import ScheduleActivitiesTable from '@/components/ScheduleActivitiesTable';
@@ -41,7 +42,7 @@ type ShakhaParticipantSummary = {
 
 const SESSION_KEY = 'hss_admin_email';
 
-type Section = 'overview' | 'summary' | 'areas' | 'activities' | 'participation' | 'search';
+type Section = 'overview' | 'summary' | 'areas' | 'activities' | 'participation' | 'search' | 'roles';
 
 export default function AdminPage() {
   const [status, setStatus] = useState<'checking' | 'loggedOut' | 'loggedIn'>('checking');
@@ -285,6 +286,13 @@ function AdminDashboard({ adminEmail }: { adminEmail: string }) {
       active: section === 'search',
     },
     {
+      key: 'roles',
+      label: 'Admins & Coordinators',
+      description: 'Make a registered user an Admin or a Shakha Coordinator, or change their role.',
+      onClick: () => setSection('roles'),
+      active: section === 'roles',
+    },
+    {
       key: 'baudhik-repository',
       label: 'Baudhik Repository',
       description: 'Browse Baudhik session material.',
@@ -439,6 +447,8 @@ function AdminDashboard({ adminEmail }: { adminEmail: string }) {
           )}
 
           {section === 'activities' && <ActivityStatsPanel adminEmail={adminEmail} />}
+
+          {section === 'roles' && <AdminRoleManager adminEmail={adminEmail} />}
 
           {section === 'participation' && (
             <>
