@@ -1,9 +1,1 @@
-{
-  "/_app": "pages/_app.js",
-  "/_error": "pages/_error.js",
-  "/_document": "pages/_document.js",
-  "/": "pages/index.js",
-  "/khel": "pages/khel.js",
-  "/baudhik": "pages/baudhik.js",
-  "/my-shakha": "pages/my-shakha.js"
-}
+{"/_app":"pages/_app.js","/admin":"pages/admin.html","/baudhik":"pages/baudhik.html","/coordinator":"pages/coordinator.html","/coordinator/activities":"pages/coordinator/activities.html","/coordinator/participation":"pages/coordinator/participation.html","/coordinator/schedule":"pages/coordinator/schedule.html","/":"pages/index.html","/find-shakha":"pages/find-shakha.html","/khel":"pages/khel.html","/my-shakha":"pages/my-shakha.html","/_error":"pages/_error.js","/_document":"pages/_document.js","/404":"pages/404.html"}
