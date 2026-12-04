@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import Layout from '@/components/Layout';
 import FlameDivider from '@/components/FlameDivider';
 import { callHssApi } from '@/lib/hssApi';
@@ -24,6 +25,7 @@ export default function RepositoryPage({
   return (
     <Layout>
       <div className="max-w-3xl mx-auto px-4 sm:px-6 py-12">
+        <Link href="/" className="inline-block text-sm font-medium text-marigold-dark hover:underline mb-6">&larr; Back to Home</Link>
         <p className="text-xs font-mono uppercase tracking-widest text-marigold-dark mb-3">
           Repository
         </p>
