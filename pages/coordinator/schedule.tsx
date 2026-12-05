@@ -2,12 +2,18 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import Layout from '@/components/Layout';
 import ParticipationReportForm from '@/components/ParticipationReportForm';
+import SessionCancelPanel from '@/components/SessionCancelPanel';
 import DayScheduleTableEditor from '@/components/DayScheduleTableEditor';
 import { callHssApi, HssApiError } from '@/lib/hssApi';
 import { formatDisplayDate, formatDisplayTime } from '@/lib/format';
 import { DashboardBundle, ScheduleActivity, ScheduleEntry, Shakha } from '@/lib/types';
 
 const SESSION_KEY = 'hss_user_id';
+
+// 'Cancel Reason' is returned once `cancel_reason|Cancel Reason|t` is added to the
+// shakha_schedule entry in lib.ts DEF. Kept as an intersection so this file compiles
+// whether or not lib/types.ts has been updated yet.
+type ScheduleEntryX = ScheduleEntry & { 'Cancel Reason'?: string; Generated?: string };
 
 /** 'yyyy-MM-dd' for today, using the browser's local date (not UTC). */
 function todayLocalDateString(): string {
@@ -26,9 +32,15 @@ export default function CoordinatorSchedulePage() {
   const [status, setStatus] = useState<'loading' | 'denied' | 'ready'>('loading');
   const [userId, setUserId] = useState('');
   const [shakha, setShakha] = useState<Shakha | null>(null);
-  const [entries, setEntries] = useState<ScheduleEntry[]>([]);
+  const [entries, setEntries] = useState<ScheduleEntryX[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [prefillDate, setPrefillDate] = useState<string | null>(null);
+  // Admins act as super-users: they pick any Shakha. Links from the Admin
+  // dashboard arrive as /coordinator/schedule?shakha=S001&date=2026-12-13.
+  const [isSuperUser, setIsSuperUser] = useState(false);
+  const [allShakhas, setAllShakhas] = useState<Shakha[]>([]);
+  const [frequencyLabel, setFrequencyLabel] = useState('');
+  const [focusDate, setFocusDate] = useState<string | null>(null);
 
   useEffect(() => {
     const savedUserId = typeof window !== 'undefined' ? localStorage.getItem(SESSION_KEY) : null;
@@ -37,38 +49,89 @@ export default function CoordinatorSchedulePage() {
       return;
     }
     setUserId(savedUserId);
+    const params = new URLSearchParams(window.location.search);
+    const wantedShakha = params.get('shakha');
+    const wantedDate = params.get('date');
 
-    callHssApi<DashboardBundle>('getMyDashboard', { userId: savedUserId })
-      .then((dash) => {
+    (async () => {
+      try {
+        const dash = await callHssApi<DashboardBundle>('getMyDashboard', { userId: savedUserId });
+        const superUser = !!dash.isAdmin || dash.user.Role === 'Admin';
+
+        if (superUser) {
+          setIsSuperUser(true);
+          const list = await callHssApi<Shakha[]>('getShakhas').catch(() => [] as Shakha[]);
+          setAllShakhas(list);
+          const targetId = wantedShakha || dash.shakha?.['Shakha ID'] || '';
+          const found = list.find((x) => x['Shakha ID'] === targetId) || null;
+          if (found) {
+            setFocusDate(wantedDate);
+            setShakha(found);
+            await loadEntries(savedUserId, found['Shakha ID'], wantedDate);
+          }
+          setStatus('ready');
+          return;
+        }
+
         if (!dash.isCoordinator || !dash.shakha) {
           setStatus('denied');
           return;
         }
+        setFocusDate(wantedDate);
         setShakha(dash.shakha);
-        return loadEntries(savedUserId, dash.shakha['Shakha ID']);
-      })
-      .then(() => setStatus('ready'))
-      .catch(() => setStatus('denied'));
+        await loadEntries(savedUserId, dash.shakha['Shakha ID'], wantedDate);
+        setStatus('ready');
+      } catch {
+        setStatus('denied');
+      }
+    })();
   }, []);
 
-  async function loadEntries(uid: string, shakhaId: string) {
-    const rows = await callHssApi<ScheduleEntry[]>('getScheduleForShakha', {
+  async function loadEntries(uid: string, shakhaId: string, focus?: string | null) {
+    // Make sure the next 10 sessions of this Shakha's frequency exist as Draft
+    // placeholders before the calendar loads. Best effort: if it fails, the
+    // calendar still shows whatever dates already exist.
+    try {
+      const up = await callHssApi<{ frequencyLabel: string }>('getUpcomingSessions', {
+        userId: uid,
+        shakhaId,
+      });
+      setFrequencyLabel(up.frequencyLabel);
+    } catch {
+      setFrequencyLabel('');
+    }
+    const rows = await callHssApi<ScheduleEntryX[]>('getScheduleForShakha', {
       userId: uid,
       shakhaId,
       includeDrafts: true,
     });
     setEntries(rows);
+    if (focus) {
+      const hit = rows.find((r) => r.Date === focus);
+      if (hit) setSelectedId(hit['Schedule ID']);
+    }
   }
 
   function refreshEntries() {
     if (shakha) loadEntries(userId, shakha['Shakha ID']);
   }
 
+  function handlePickShakha(id: string) {
+    const next = allShakhas.find((x) => x['Shakha ID'] === id) || null;
+    setShakha(next);
+    setEntries([]);
+    setSelectedId(null);
+    setPrefillDate(null);
+    setFocusDate(null);
+    setFrequencyLabel('');
+    if (next) loadEntries(userId, next['Shakha ID']);
+  }
+
   if (status === 'loading') {
     return <Layout><div className="max-w-3xl mx-auto px-4 sm:px-6 py-16 text-ink-muted">Loading…</div></Layout>;
   }
 
-  if (status === 'denied' || !shakha) {
+  if (status === 'denied' || (!shakha && !isSuperUser)) {
     return (
       <Layout>
         <div className="max-w-md mx-auto px-4 sm:px-6 py-16 text-center">
@@ -86,75 +149,113 @@ export default function CoordinatorSchedulePage() {
   return (
     <Layout>
       <div className="max-w-4xl mx-auto px-4 sm:px-6 py-12 flex flex-col gap-8">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between flex-wrap gap-3">
           <div>
             <p className="text-xs font-mono uppercase tracking-wide text-marigold-dark">
-              Manage Schedule
+              Manage Schedule{isSuperUser ? ' — Admin view' : ''}
             </p>
             <h1 className="text-2xl font-display font-semibold text-ink">
-              {shakha['Shakha Name']}
+              {shakha ? shakha['Shakha Name'] : 'Select a Shakha'}
             </h1>
+            {shakha && frequencyLabel && (
+              <p className="text-sm text-ink-muted mt-0.5">Meets {frequencyLabel.toLowerCase()} · next 10 dates are created automatically</p>
+            )}
           </div>
-          <Link href="/coordinator" className="text-sm text-ink-light underline underline-offset-2">
-            ← Back to dashboard
-          </Link>
+          <div className="flex items-center gap-4">
+            {isSuperUser && (
+              <select
+                value={shakha ? shakha['Shakha ID'] : ''}
+                onChange={(e) => handlePickShakha(e.target.value)}
+                className="input w-auto"
+              >
+                <option value="">Select a Shakha…</option>
+                {allShakhas.map((x) => (
+                  <option key={x['Shakha ID']} value={x['Shakha ID']}>
+                    {x['Shakha Name']} — {x.Area}
+                  </option>
+                ))}
+              </select>
+            )}
+            <Link href="/coordinator" className="text-sm text-ink-light underline underline-offset-2">
+              ← Back to dashboard
+            </Link>
+          </div>
         </div>
 
-        <NewScheduleForm
-          key={prefillDate || 'manual'}
-          userId={userId}
-          shakhaId={shakha['Shakha ID']}
-          shakha={shakha}
-          initialDate={prefillDate}
-          onCreated={() => {
-            refreshEntries();
-            setPrefillDate(null);
-          }}
-        />
+        {!shakha && <p className="text-ink-muted text-sm">Pick a Shakha above to manage its schedule.</p>}
 
-        <div>
-          <h2 className="text-lg font-display font-semibold text-ink mb-3">Dates</h2>
-          <ScheduleCalendar
-            entries={entries}
-            selectedId={selectedId}
-            onSelectExisting={(id) => {
-              setSelectedId(id);
-              setPrefillDate(null);
-            }}
-            onSelectEmpty={(dateStr) => {
-              setPrefillDate(dateStr);
-              setSelectedId(null);
-            }}
-          />
-        </div>
+        {shakha && (
+          <>
+            <NewScheduleForm
+              key={`${shakha['Shakha ID']}-${prefillDate || 'manual'}`}
+              userId={userId}
+              shakhaId={shakha['Shakha ID']}
+              shakha={shakha}
+              initialDate={prefillDate}
+              onCreated={() => {
+                refreshEntries();
+                setPrefillDate(null);
+              }}
+            />
 
-        {selectedEntry && (
-          <EditScheduleDetails
-            key={selectedEntry['Schedule ID']}
-            userId={userId}
-            shakhaId={shakha['Shakha ID']}
-            entry={selectedEntry}
-            onSaved={refreshEntries}
-          />
-        )}
+            <div>
+              <h2 className="text-lg font-display font-semibold text-ink mb-3">Dates</h2>
+              <ScheduleCalendar
+                entries={entries}
+                selectedId={selectedId}
+                focusDate={focusDate}
+                onSelectExisting={(id) => {
+                  setSelectedId(id);
+                  setPrefillDate(null);
+                }}
+                onSelectEmpty={(dateStr) => {
+                  setPrefillDate(dateStr);
+                  setSelectedId(null);
+                }}
+              />
+            </div>
 
-        {selectedEntry && selectedEntry.Date <= todayLocalDateString() && (
-          <ParticipationReportForm
-            key={`pr-${selectedEntry['Schedule ID']}`}
-            userId={userId}
-            shakhaId={shakha['Shakha ID']}
-            scheduleId={selectedEntry['Schedule ID']}
-          />
-        )}
+            {selectedEntry && (
+              <SessionCancelPanel
+                key={`cancel-${selectedEntry['Schedule ID']}-${selectedEntry.Status}`}
+                scheduleId={selectedEntry['Schedule ID']}
+                date={selectedEntry.Date}
+                status={selectedEntry.Status}
+                cancelReason={selectedEntry['Cancel Reason']}
+                userId={userId}
+                onChanged={refreshEntries}
+              />
+            )}
 
-        {selectedEntry && (
-          <ActivityManager
-            userId={userId}
-            shakhaId={shakha['Shakha ID']}
-            entry={selectedEntry}
-            allEntries={entries}
-            onChanged={refreshEntries}
-          />
+            {selectedEntry && (
+              <EditScheduleDetails
+                key={`${selectedEntry['Schedule ID']}-${selectedEntry.Status}`}
+                userId={userId}
+                shakhaId={shakha['Shakha ID']}
+                entry={selectedEntry}
+                onSaved={refreshEntries}
+              />
+            )}
+
+            {selectedEntry && selectedEntry.Date <= todayLocalDateString() && (
+              <ParticipationReportForm
+                key={`pr-${selectedEntry['Schedule ID']}`}
+                userId={userId}
+                shakhaId={shakha['Shakha ID']}
+                scheduleId={selectedEntry['Schedule ID']}
+              />
+            )}
+
+            {selectedEntry && (
+              <ActivityManager
+                userId={userId}
+                shakhaId={shakha['Shakha ID']}
+                entry={selectedEntry}
+                allEntries={entries}
+                onChanged={refreshEntries}
+              />
+            )}
+          </>
         )}
       </div>
     </Layout>
@@ -180,18 +281,27 @@ const WEEKDAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 function ScheduleCalendar({
   entries,
   selectedId,
+  focusDate,
   onSelectExisting,
   onSelectEmpty,
 }: {
-  entries: ScheduleEntry[];
+  entries: ScheduleEntryX[];
   selectedId: string | null;
+  focusDate?: string | null;
   onSelectExisting: (id: string) => void;
   onSelectEmpty: (dateStr: string) => void;
 }) {
   const today = new Date();
   const [monthCursor, setMonthCursor] = useState(() => new Date(today.getFullYear(), today.getMonth(), 1));
 
-  const entriesByDate = new Map<string, ScheduleEntry>();
+  // Jump to the month of a date we were linked to (e.g. from an Admin Shakha card).
+  useEffect(() => {
+    if (!focusDate) return;
+    const [y, m] = focusDate.split('-').map(Number);
+    if (y && m) setMonthCursor(new Date(y, m - 1, 1));
+  }, [focusDate]);
+
+  const entriesByDate = new Map<string, ScheduleEntryX>();
   entries.forEach((e) => entriesByDate.set(e.Date, e));
 
   const year = monthCursor.getFullYear();
@@ -244,14 +354,15 @@ function ScheduleCalendar({
           const isSelected = !!entry && entry['Schedule ID'] === selectedId;
           const isToday = cell.dateStr === todayStr;
 
+          // Cancelled is checked first: a cancelled placeholder is still a Draft row.
+          const cancelled = entry?.Status === 'Cancelled';
           let toneClass = 'border-ink/10 bg-paper-raised hover:border-ink/25';
           if (entry) {
-            toneClass =
-              entry['Publish Status'] === 'Draft'
-                ? 'border-marigold bg-marigold/15'
-                : entry.Status === 'Cancelled'
-                ? 'border-ink/20 bg-ink/5 text-ink-muted'
-                : 'border-sage bg-sage/15';
+            toneClass = cancelled
+              ? 'border-vermilion/40 bg-vermilion/10 text-ink-muted'
+              : entry['Publish Status'] === 'Draft'
+              ? 'border-marigold bg-marigold/15'
+              : 'border-sage bg-sage/15';
           }
           if (isSelected) toneClass += ' ring-2 ring-ink';
 
@@ -259,6 +370,7 @@ function ScheduleCalendar({
             <button
               key={cell.dateStr}
               type="button"
+              title={cancelled ? `Cancelled${entry?.['Cancel Reason'] ? `: ${entry['Cancel Reason']}` : ''}` : undefined}
               onClick={() =>
                 entry ? onSelectExisting(entry['Schedule ID']) : onSelectEmpty(cell.dateStr)
               }
@@ -268,8 +380,8 @@ function ScheduleCalendar({
                 {cell.date.getDate()}
               </span>
               {entry && (
-                <span className="text-[11px] leading-tight text-ink font-medium line-clamp-2">
-                  {entry['Publish Status'] === 'Draft' ? 'Draft' : entry.Status}
+                <span className={`text-[11px] leading-tight font-medium line-clamp-2 ${cancelled ? 'text-vermilion' : 'text-ink'}`}>
+                  {cancelled ? 'Cancelled' : entry['Publish Status'] === 'Draft' ? 'Draft' : entry.Status}
                 </span>
               )}
             </button>
@@ -280,8 +392,8 @@ function ScheduleCalendar({
       <div className="flex gap-4 text-xs text-ink-muted flex-wrap">
         <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-sage inline-block" /> Published</span>
         <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-marigold inline-block" /> Draft</span>
-        <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-ink/20 inline-block" /> Cancelled</span>
-        <span>Click an empty day to add a new date.</span>
+        <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-vermilion/40 inline-block" /> Cancelled</span>
+        <span>Click an empty day to add an extra date. Click a date to cancel it or edit it.</span>
       </div>
     </div>
   );
@@ -482,12 +594,16 @@ function EditScheduleDetails({
           value={form.Status}
           onChange={(e) => setForm({ ...form, Status: e.target.value as ScheduleEntry['Status'] })}
           className="input"
+          disabled={form.Status === 'Cancelled'}
         >
           <option value="Scheduled">Scheduled</option>
           <option value="Special Event">Special Event</option>
-          <option value="Cancelled">Cancelled</option>
+          {form.Status === 'Cancelled' && <option value="Cancelled">Cancelled</option>}
           <option value="Completed">Completed</option>
         </select>
+        <p className="text-xs text-ink-muted">
+          To cancel a date (with a reason), or to restore a cancelled one, use the panel above this form.
+        </p>
       </label>
       <label className="flex flex-col gap-1.5">
         <span className="text-sm font-medium text-ink">Notes</span>

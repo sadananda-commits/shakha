@@ -447,3 +447,18 @@ export interface ActivityStatsDetailed {
   byAgeBand: StatsBreakdownRow[];
   topParticipants: StatsBreakdownRow[];
 }
+// Add to lib/types.ts
+export interface UpcomingSession {
+  scheduleId: string; date: string; day: string; startTime: string; endTime: string;
+  location: string; status: string; cancelReason: string; published: boolean;
+}
+export interface ShakhaLeaderInput { leaderId?: string; role: string; name: string; contact: string }
+export interface ShakhaCard {
+  shakhaId: string; name: string; area: string; city: string; address: string; venue: string;
+  locationType: string; hallRoomDetails: string; mapLink: string; dayOfWeek: string;
+  startTime: string; endTime: string; coordinatorName: string; coordinatorContact: string;
+  activeStatus: string; frequencyWeeks: number; frequencyLabel: string; anchorDate: string;
+  coordinators: { userId: string; name: string; email: string }[];
+  leaders: (ShakhaLeaderInput & { leaderId: string })[];
+  upcoming: UpcomingSession[];
+}

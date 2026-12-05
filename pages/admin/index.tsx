@@ -6,6 +6,9 @@ import AdminRoleManager from '@/components/AdminRoleManager';
 import ParticipationStats from '@/components/ParticipationStats';
 import ShakhaLeadersCard from '@/components/ShakhaLeadersCard';
 import ScheduleActivitiesTable from '@/components/ScheduleActivitiesTable';
+import UpcomingSessions from '@/components/UpcomingSessions';
+import FrequencyControl from '@/components/FrequencyControl';
+import ShakhaEditor from '@/components/ShakhaEditor';
 import { setAdminSession } from '@/components/UserMenu';
 import { callHssApi, HssApiError } from '@/lib/hssApi';
 import { formatDisplayDate } from '@/lib/format';
@@ -16,6 +19,7 @@ import {
   Participant,
   Shakha,
   ShakhaOverviewCard,
+  ShakhaCard,
   ShakhaPreview,
   User,
 } from '@/lib/types';
@@ -163,6 +167,13 @@ function AdminDashboard({ adminEmail }: { adminEmail: string }) {
   // Overview (default)
   const [overviewCards, setOverviewCards] = useState<OverviewCard[] | null>(null);
   const [overviewLoading, setOverviewLoading] = useState(false);
+  // Full Shakha cards (details, Pramukhs, frequency, next 10 sessions) from getShakhaCards.
+  // overviewCards above is only used for the Registered / Avg-per-week numbers.
+  const [cards, setCards] = useState<ShakhaCard[] | null>(null);
+  const [cardsError, setCardsError] = useState(false);
+  const [showInactive, setShowInactive] = useState(false);
+  // undefined = editor closed, null = adding a new Shakha, a card = editing it.
+  const [editorCard, setEditorCard] = useState<ShakhaCard | null | undefined>(undefined);
   // Clicking a Shakha card drills into that Shakha's own dashboard view.
   const [drillShakhaId, setDrillShakhaId] = useState('');
 
@@ -189,9 +200,19 @@ function AdminDashboard({ adminEmail }: { adminEmail: string }) {
   // Load the default Overview cards once, right away.
   useEffect(() => {
     setOverviewLoading(true);
-    callHssApi<OverviewCard[]>('getShakhaOverviewCards', { adminEmail })
-      .then(setOverviewCards)
-      .catch(() => setOverviewCards([]))
+    setCardsError(false);
+    Promise.all([
+      callHssApi<ShakhaCard[]>('getShakhaCards', { adminEmail }),
+      callHssApi<OverviewCard[]>('getShakhaOverviewCards', { adminEmail }).catch(() => [] as OverviewCard[]),
+    ])
+      .then(([c, o]) => {
+        setCards(c);
+        setOverviewCards(o);
+      })
+      .catch(() => {
+        setCards([]);
+        setCardsError(true);
+      })
       .finally(() => setOverviewLoading(false));
   }, [adminEmail]);
 
@@ -324,55 +345,126 @@ function AdminDashboard({ adminEmail }: { adminEmail: string }) {
 
           {section === 'overview' && !drillShakhaId && (
             <div>
-              <h2 className="text-lg font-display font-semibold text-ink mb-3">
-                All Shakhas — Next Session
-              </h2>
-              {overviewLoading && <p className="text-ink-muted text-sm">Loading…</p>}
-              {!overviewLoading && overviewCards && overviewCards.length === 0 && (
-                <p className="text-ink-muted text-sm">No active Shakhas found.</p>
-              )}
-              {!overviewLoading && overviewCards && overviewCards.length > 0 && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                  {overviewCards.map((c) => (
-                    <button
-                      key={c.shakhaId}
-                      onClick={() => setDrillShakhaId(c.shakhaId)}
-                      className="text-left bg-paper-raised rounded-card border border-ink/10 p-4 hover:border-marigold transition-colors"
-                    >
-                      <p className="font-display font-semibold text-ink">{c.shakhaName}</p>
-                      <p className="text-xs text-ink-muted mt-0.5">{c.area} · {c.dayOfWeek}s</p>
-
-                      <div className="mt-3 pt-3 border-t border-ink/10 grid grid-cols-2 gap-2">
-                        <div>
-                          <p className="text-xs text-ink-muted uppercase tracking-wide">Registered</p>
-                          <p className="text-sm text-ink font-medium">
-                            {c.registeredCount ?? '—'}
-                          </p>
-                        </div>
-                        <div>
-                          <p className="text-xs text-ink-muted uppercase tracking-wide">Avg/Week YTD</p>
-                          <p className="text-sm text-ink font-medium">
-                            {c.avgWeeklyAttendanceYTD != null ? c.avgWeeklyAttendanceYTD.toFixed(1) : '—'}
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="mt-3 pt-3 border-t border-ink/10">
-                        {c.nextDate ? (
-                          <>
-                            <p className="text-xs text-ink-muted uppercase tracking-wide">Next Session</p>
-                            <p className="text-sm text-ink font-medium">{c.nextDate}</p>
-                            {c.nextStatus && c.nextStatus !== 'Scheduled' && (
-                              <p className="text-xs text-vermilion mt-0.5">{c.nextStatus}</p>
-                            )}
-                          </>
-                        ) : (
-                          <p className="text-sm text-ink-muted">No upcoming session scheduled</p>
-                        )}
-                      </div>
-                    </button>
-                  ))}
+              <div className="flex items-center justify-between gap-3 flex-wrap mb-3">
+                <h2 className="text-lg font-display font-semibold text-ink">
+                  All Shakhas — Next Session
+                </h2>
+                <div className="flex items-center gap-4">
+                  <label className="flex items-center gap-1.5 text-sm text-ink-light">
+                    <input
+                      type="checkbox"
+                      checked={showInactive}
+                      onChange={(e) => setShowInactive(e.target.checked)}
+                    />
+                    Show inactive
+                  </label>
+                  <button onClick={() => setEditorCard(null)} className="btn-primary">
+                    + Add Shakha
+                  </button>
                 </div>
+              </div>
+
+              {overviewLoading && <p className="text-ink-muted text-sm">Loading…</p>}
+              {!overviewLoading && cardsError && (
+                <p className="text-vermilion text-sm">
+                  Couldn't load the Shakha cards. Has the latest backend (planning.ts) been deployed?
+                </p>
+              )}
+              {!overviewLoading && !cardsError && cards && cards.length === 0 && (
+                <p className="text-ink-muted text-sm">No Shakhas found.</p>
+              )}
+              {!overviewLoading && cards && cards.length > 0 && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {cards
+                    .filter((c) => showInactive || c.activeStatus !== 'Inactive')
+                    .map((c) => {
+                      const counts = overviewCards?.find((o) => o.shakhaId === c.shakhaId);
+                      return (
+                        <div
+                          key={c.shakhaId}
+                          className="bg-paper-raised rounded-card border border-ink/10 p-4 flex flex-col gap-3"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <button
+                              onClick={() => setDrillShakhaId(c.shakhaId)}
+                              className="text-left hover:text-marigold-dark transition-colors"
+                            >
+                              <p className="font-display font-semibold text-ink">
+                                {c.name}
+                                {c.activeStatus === 'Inactive' && (
+                                  <span className="ml-2 text-xs font-mono px-2 py-0.5 rounded bg-ink/10 text-ink-light">
+                                    Inactive
+                                  </span>
+                                )}
+                              </p>
+                              <p className="text-xs text-ink-muted mt-0.5">
+                                {c.area} · {c.dayOfWeek}s · {c.startTime}–{c.endTime}
+                              </p>
+                            </button>
+                            <button
+                              onClick={() => setEditorCard(c)}
+                              className="text-xs text-marigold-dark underline underline-offset-2 whitespace-nowrap"
+                            >
+                              Edit
+                            </button>
+                          </div>
+
+                          <div className="pt-3 border-t border-ink/10 grid grid-cols-2 gap-2">
+                            <div>
+                              <p className="text-xs text-ink-muted uppercase tracking-wide">Registered</p>
+                              <p className="text-sm text-ink font-medium">{counts?.registeredCount ?? '—'}</p>
+                            </div>
+                            <div>
+                              <p className="text-xs text-ink-muted uppercase tracking-wide">Avg/Week YTD</p>
+                              <p className="text-sm text-ink font-medium">
+                                {counts?.avgWeeklyAttendanceYTD != null
+                                  ? counts.avgWeeklyAttendanceYTD.toFixed(1)
+                                  : '—'}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="pt-3 border-t border-ink/10">
+                            <FrequencyControl
+                              key={`${c.shakhaId}-${c.frequencyWeeks}-${c.anchorDate}`}
+                              card={c}
+                              adminEmail={adminEmail}
+                              onChanged={(updated) =>
+                                setCards((prev) =>
+                                  prev ? prev.map((p) => (p.shakhaId === updated.shakhaId ? updated : p)) : prev
+                                )
+                              }
+                            />
+                          </div>
+
+                          <div className="pt-3 border-t border-ink/10">
+                            <p className="text-xs text-ink-muted uppercase tracking-wide mb-1.5">
+                              Next 10 sessions
+                            </p>
+                            <UpcomingSessions shakhaId={c.shakhaId} sessions={c.upcoming} />
+                          </div>
+                        </div>
+                      );
+                    })}
+                </div>
+              )}
+
+              {editorCard !== undefined && (
+                <ShakhaEditor
+                  adminEmail={adminEmail}
+                  card={editorCard}
+                  onClose={() => setEditorCard(undefined)}
+                  onSaved={(saved) =>
+                    setCards((prev) => {
+                      const list = prev ?? [];
+                      const exists = list.some((p) => p.shakhaId === saved.shakhaId);
+                      const next = exists
+                        ? list.map((p) => (p.shakhaId === saved.shakhaId ? saved : p))
+                        : [...list, saved];
+                      return next.sort((x, y) => x.name.localeCompare(y.name));
+                    })
+                  }
+                />
               )}
             </div>
           )}
