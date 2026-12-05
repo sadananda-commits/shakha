@@ -8,11 +8,11 @@ const ADMIN_KEY = 'hss_admin_email';
 const ADMIN_NAME_KEY = 'hss_admin_name';
 
 /**
- * The single sign-in / sign-out control for the whole app. Renders as its
- * own slim strip BELOW the header rather than inside it, so it never
- * competes with the nav for horizontal space on narrow screens.
+ * The single sign-in / sign-out control for the whole app. Renders as a
+ * slim strip along the very top of every page, with "Signed in as … | Sign out"
+ * at the far right edge, so it never competes with the nav for space.
  *
- * Place it in components/Layout.tsx directly after the sticky header
+ * Place it in components/Layout.tsx as the first child of the sticky header
  * wrapper. Because it's the one place sign-out lives, individual pages
  * (My Shakha, Coordinator, Admin) must NOT render their own sign-out
  * button — that's what caused it to appear twice.
@@ -61,11 +61,11 @@ export default function UserMenu() {
   // Render a fixed-height placeholder until localStorage has been read, so
   // the server markup and first client render agree (no hydration mismatch)
   // and the page doesn't jump.
-  if (!ready) return <div className="h-9" aria-hidden="true" />;
+  if (!ready) return <div className="h-8" aria-hidden="true" />;
 
   return (
     <div className="border-b border-ink/10 bg-paper">
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 h-9 flex items-center justify-end gap-3">
+      <div className="w-full px-4 sm:px-6 h-8 flex items-center justify-end gap-3">
         {name ? (
           <>
             <span className="text-sm text-ink-muted">Signed in as</span>

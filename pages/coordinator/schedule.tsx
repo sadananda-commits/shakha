@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import Layout from '@/components/Layout';
 import ParticipationReportForm from '@/components/ParticipationReportForm';
@@ -41,6 +41,14 @@ export default function CoordinatorSchedulePage() {
   const [allShakhas, setAllShakhas] = useState<Shakha[]>([]);
   const [frequencyLabel, setFrequencyLabel] = useState('');
   const [focusDate, setFocusDate] = useState<string | null>(null);
+  const dayRef = useRef<HTMLDivElement>(null);
+
+  // Opening a date brings its schedule into view.
+  useEffect(() => {
+    if (!selectedId) return;
+    const t = setTimeout(() => dayRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+    return () => clearTimeout(t);
+  }, [selectedId]);
 
   useEffect(() => {
     const savedUserId = typeof window !== 'undefined' ? localStorage.getItem(SESSION_KEY) : null;
@@ -216,44 +224,43 @@ export default function CoordinatorSchedulePage() {
             </div>
 
             {selectedEntry && (
-              <SessionCancelPanel
-                key={`cancel-${selectedEntry['Schedule ID']}-${selectedEntry.Status}`}
-                scheduleId={selectedEntry['Schedule ID']}
-                date={selectedEntry.Date}
-                status={selectedEntry.Status}
-                cancelReason={selectedEntry['Cancel Reason']}
-                userId={userId}
-                onChanged={refreshEntries}
-              />
-            )}
+              <div ref={dayRef} className="flex flex-col gap-8 scroll-mt-28">
+                <ActivityManager
+                  key={`am-${selectedEntry['Schedule ID']}`}
+                  userId={userId}
+                  shakhaId={shakha['Shakha ID']}
+                  entry={selectedEntry}
+                  allEntries={entries}
+                  onChanged={refreshEntries}
+                />
 
-            {selectedEntry && (
-              <EditScheduleDetails
-                key={`${selectedEntry['Schedule ID']}-${selectedEntry.Status}`}
-                userId={userId}
-                shakhaId={shakha['Shakha ID']}
-                entry={selectedEntry}
-                onSaved={refreshEntries}
-              />
-            )}
+                <SessionCancelPanel
+                  key={`cancel-${selectedEntry['Schedule ID']}-${selectedEntry.Status}`}
+                  scheduleId={selectedEntry['Schedule ID']}
+                  date={selectedEntry.Date}
+                  status={selectedEntry.Status}
+                  cancelReason={selectedEntry['Cancel Reason']}
+                  userId={userId}
+                  onChanged={refreshEntries}
+                />
 
-            {selectedEntry && selectedEntry.Date <= todayLocalDateString() && (
-              <ParticipationReportForm
-                key={`pr-${selectedEntry['Schedule ID']}`}
-                userId={userId}
-                shakhaId={shakha['Shakha ID']}
-                scheduleId={selectedEntry['Schedule ID']}
-              />
-            )}
+                <EditScheduleDetails
+                  key={`${selectedEntry['Schedule ID']}-${selectedEntry.Status}`}
+                  userId={userId}
+                  shakhaId={shakha['Shakha ID']}
+                  entry={selectedEntry}
+                  onSaved={refreshEntries}
+                />
 
-            {selectedEntry && (
-              <ActivityManager
-                userId={userId}
-                shakhaId={shakha['Shakha ID']}
-                entry={selectedEntry}
-                allEntries={entries}
-                onChanged={refreshEntries}
-              />
+                {selectedEntry.Date <= todayLocalDateString() && (
+                  <ParticipationReportForm
+                    key={`pr-${selectedEntry['Schedule ID']}`}
+                    userId={userId}
+                    shakhaId={shakha['Shakha ID']}
+                    scheduleId={selectedEntry['Schedule ID']}
+                  />
+                )}
+              </div>
             )}
           </>
         )}
@@ -644,6 +651,13 @@ function ActivityManager({
   onChanged: () => void;
 }) {
   const [activities, setActivities] = useState<ScheduleActivity[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  // When this date has no run of show yet, we show the previous Shakha's as an editable SAMPLE.
+  // Nothing is saved until the coordinator presses "Save this schedule".
+  type DraftRow = { activityTime: string; activityName: string; responsiblePerson: string; remarks: string };
+  const [sample, setSample] = useState<{ fromDate: string; rows: DraftRow[] } | null>(null);
+  const [savingSample, setSavingSample] = useState(false);
+  const loadSeq = useRef(0);
   const [form, setForm] = useState({ activityTime: '', activityName: '', responsiblePerson: '', remarks: '' });
   const [copyFrom, setCopyFrom] = useState('');
   const [error, setError] = useState('');
@@ -655,8 +669,66 @@ function ActivityManager({
   }, [entry['Schedule ID']]);
 
   async function load() {
+    const seq = ++loadSeq.current;
     const rows = await callHssApi<ScheduleActivity[]>('getScheduleActivities', { scheduleId: entry['Schedule ID'] });
+    if (seq !== loadSeq.current) return;
     setActivities(rows);
+    if (rows.length > 0) {
+      setSample(null);
+      setLoaded(true);
+      return;
+    }
+    // Nothing entered yet: borrow the most recent earlier Shakha that has a run of show.
+    const earlier = allEntries
+      .filter((e) => e['Schedule ID'] !== entry['Schedule ID'] && e.Date < entry.Date && e.Status !== 'Cancelled')
+      .sort((a, b) => b.Date.localeCompare(a.Date))
+      .slice(0, 8);
+    let found: { fromDate: string; rows: DraftRow[] } | null = null;
+    for (const prev of earlier) {
+      const prevRows = await callHssApi<ScheduleActivity[]>('getScheduleActivities', { scheduleId: prev['Schedule ID'] });
+      if (seq !== loadSeq.current) return;
+      if (prevRows.length > 0) {
+        found = {
+          fromDate: prev.Date,
+          rows: prevRows.map((a) => ({
+            activityTime: a['Activity Time'],
+            activityName: a['Activity Name'],
+            responsiblePerson: a['Responsible Person'],
+            remarks: a['Remarks'] || '',
+          })),
+        };
+        break;
+      }
+    }
+    setSample(found);
+    setLoaded(true);
+  }
+
+  function updateSample(i: number, patch: Partial<DraftRow>) {
+    setSample((cur) => (cur ? { ...cur, rows: cur.rows.map((r, j) => (j === i ? { ...r, ...patch } : r)) } : cur));
+  }
+
+  async function handleSaveSample() {
+    if (!sample) return;
+    const rows = sample.rows.filter((r) => r.activityTime.trim() || r.activityName.trim());
+    if (rows.some((r) => !r.activityTime.trim() || !r.activityName.trim())) {
+      setError('Every row needs a time and an activity name. Remove rows you do not want.');
+      return;
+    }
+    setError('');
+    setSavingSample(true);
+    try {
+      for (const r of rows) {
+        await callHssApi('addScheduleActivity', { userId, shakhaId, scheduleId: entry['Schedule ID'], ...r });
+      }
+      setSample(null);
+      await load();
+    } catch (err) {
+      setError(err instanceof HssApiError ? err.message : 'Something went wrong while saving. Please check the list and try again.');
+      await load();
+    } finally {
+      setSavingSample(false);
+    }
   }
 
   async function handleAdd(e: React.FormEvent) {
@@ -723,6 +795,56 @@ function ActivityManager({
           <button onClick={handlePublish} className="btn-primary">Publish</button>
         )}
       </div>
+
+      {loaded && activities.length === 0 && sample && (
+        <div className="rounded-card border border-dashed border-marigold bg-marigold/5 p-4 flex flex-col gap-3">
+          <p className="text-sm text-ink">
+            <strong>Sample.</strong> Nothing is entered for this date yet, so this is the run of show from{' '}
+            {formatDisplayDate(sample.fromDate)}. Change names and times as needed, then save. It is not saved until you do.
+          </p>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm min-w-[560px]">
+              <thead>
+                <tr className="text-left text-xs uppercase tracking-wide text-ink-muted">
+                  <th className="pb-2 pr-2 font-medium">Time</th>
+                  <th className="pb-2 pr-2 font-medium">Activity</th>
+                  <th className="pb-2 pr-2 font-medium">Responsible</th>
+                  <th className="pb-2 pr-2 font-medium">Comments</th>
+                  <th className="pb-2" />
+                </tr>
+              </thead>
+              <tbody>
+                {sample.rows.map((r, i) => (
+                  <tr key={i} className="border-t border-ink/10">
+                    <td className="py-1.5 pr-2"><input value={r.activityTime} onChange={(e) => updateSample(i, { activityTime: e.target.value })} className="input w-24" placeholder="10:30" /></td>
+                    <td className="py-1.5 pr-2"><input value={r.activityName} onChange={(e) => updateSample(i, { activityName: e.target.value })} className="input w-full" /></td>
+                    <td className="py-1.5 pr-2"><input value={r.responsiblePerson} onChange={(e) => updateSample(i, { responsiblePerson: e.target.value })} className="input w-full" /></td>
+                    <td className="py-1.5 pr-2"><input value={r.remarks} onChange={(e) => updateSample(i, { remarks: e.target.value })} className="input w-full" /></td>
+                    <td className="py-1.5 text-right whitespace-nowrap">
+                      <button type="button" onClick={() => setSample({ ...sample, rows: sample.rows.filter((_, j) => j !== i) })} className="text-xs text-vermilion underline underline-offset-2">Remove</button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="flex flex-wrap items-center gap-4">
+            <button type="button" disabled={savingSample} onClick={handleSaveSample} className="btn-primary">
+              {savingSample ? 'Saving…' : 'Save this schedule'}
+            </button>
+            <button type="button" onClick={() => setSample({ ...sample, rows: [...sample.rows, { activityTime: '', activityName: '', responsiblePerson: '', remarks: '' }] })} className="text-sm text-marigold-dark underline underline-offset-2">
+              + Add row
+            </button>
+            <button type="button" onClick={() => setSample(null)} className="text-sm text-ink-light underline underline-offset-2">
+              Start with a blank schedule
+            </button>
+          </div>
+        </div>
+      )}
+
+      {loaded && activities.length === 0 && !sample && (
+        <p className="text-sm text-ink-muted">No run of show yet for this date. Add the first activity below.</p>
+      )}
 
       {activities.length > 0 && (
         <div className="overflow-x-auto">
@@ -819,6 +941,7 @@ function ActivityManager({
         </div>
       )}
 
+      {!(loaded && activities.length === 0 && sample) && (
       <form onSubmit={handleAdd} className="grid grid-cols-2 sm:grid-cols-5 gap-2 items-end">
         <label className="flex flex-col gap-1">
           <span className="text-xs font-medium text-ink">Time</span>
@@ -838,6 +961,7 @@ function ActivityManager({
         </label>
         <button type="submit" className="btn-primary">Add</button>
       </form>
+      )}
 
       {error && <p className="text-sm text-vermilion">{error}</p>}
     </div>

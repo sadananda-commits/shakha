@@ -7,6 +7,7 @@ const LINKS = [
   { href: '/', label: 'HSS Home' },
   { href: '/find-shakha', label: 'Find a Shakha' },
   { href: '/my-shakha', label: 'My Shakha' },
+{ href: '/gallery', label: 'Photo Gallery' },
 ];
 
 const ACTION_LINKS = [

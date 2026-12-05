@@ -7,9 +7,13 @@ import { coordinatorActions } from './coordinator.ts';
 import { activityActions } from './activities.ts';
 import { adminActions } from './admin.ts';
 import { roleActions } from './roles.ts';
+import { actions as planning } from './planning.ts';
+import { actions as directory } from './directory.ts';
+import { actions as gallery } from './gallery.ts';
 
 const registry: Record<string, (p: any) => Promise<any>> = {
   ...publicActions, ...accountActions, ...coordinatorActions, ...activityActions, ...adminActions, ...roleActions,
+  ...planning,
 };
 const CORS = {
   'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'content-type, authorization, apikey, x-client-info',

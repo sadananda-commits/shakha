@@ -9,6 +9,7 @@ import ScheduleActivitiesTable from '@/components/ScheduleActivitiesTable';
 import UpcomingSessions from '@/components/UpcomingSessions';
 import FrequencyControl from '@/components/FrequencyControl';
 import ShakhaEditor from '@/components/ShakhaEditor';
+import ParticipantDirectory from '@/components/ParticipantDirectory';
 import { setAdminSession } from '@/components/UserMenu';
 import { callHssApi, HssApiError } from '@/lib/hssApi';
 import { formatDisplayDate } from '@/lib/format';
@@ -194,8 +195,6 @@ function AdminDashboard({ adminEmail }: { adminEmail: string }) {
   const [participationLoading, setParticipationLoading] = useState(false);
 
   // Search
-  const [query, setQuery] = useState('');
-  const [results, setResults] = useState<Participant[]>([]);
 
   // Load the default Overview cards once, right away.
   useEffect(() => {
@@ -253,16 +252,6 @@ function AdminDashboard({ adminEmail }: { adminEmail: string }) {
       .finally(() => setParticipationLoading(false));
   }, [section, adminEmail, participationYear, participationShakhaId, participationArea]);
 
-  async function handleSearch(e: React.FormEvent) {
-    e.preventDefault();
-    try {
-      const rows = await callHssApi<Participant[]>('searchParticipants', { adminEmail, query });
-      setResults(rows);
-    } catch {
-      setResults([]);
-    }
-  }
-
   const sidebarItems: SidebarItem[] = [
     {
       key: 'overview',
@@ -302,7 +291,7 @@ function AdminDashboard({ adminEmail }: { adminEmail: string }) {
     {
       key: 'search',
       label: 'Search Participants',
-      description: 'Find a participant by name or Participant ID, with filters.',
+      description: 'List, filter and download participants per Shakha; click a name for details.',
       onClick: () => setSection('search'),
       active: section === 'search',
     },
@@ -437,12 +426,23 @@ function AdminDashboard({ adminEmail }: { adminEmail: string }) {
                             />
                           </div>
 
-                          <div className="pt-3 border-t border-ink/10">
-                            <p className="text-xs text-ink-muted uppercase tracking-wide mb-1.5">
-                              Next 10 sessions
-                            </p>
-                            <UpcomingSessions shakhaId={c.shakhaId} sessions={c.upcoming} />
-                          </div>
+                          <details className="pt-3 border-t border-ink/10 group">
+                            <summary className="cursor-pointer select-none list-none flex items-center justify-between gap-2 text-xs text-ink-muted uppercase tracking-wide">
+                              <span>Next 10 sessions</span>
+                              <span className="normal-case text-ink-light">
+                                {(() => {
+                                  const next = c.upcoming.find((x) => x.status !== 'Cancelled');
+                                  return next
+                                    ? `Next: ${new Date(`${next.date}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}`
+                                    : 'None scheduled';
+                                })()}{' '}
+                                <span className="inline-block transition-transform group-open:rotate-180">▾</span>
+                              </span>
+                            </summary>
+                            <div className="mt-2">
+                              <UpcomingSessions shakhaId={c.shakhaId} sessions={c.upcoming} />
+                            </div>
+                          </details>
                         </div>
                       );
                     })}
@@ -611,42 +611,7 @@ function AdminDashboard({ adminEmail }: { adminEmail: string }) {
           {section === 'search' && (
             <div>
               <h2 className="text-lg font-display font-semibold text-ink mb-3">Search Participants</h2>
-              <form onSubmit={handleSearch} className="flex gap-2 mb-4">
-                <input
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Name or Participant ID…"
-                  className="input"
-                />
-                <button type="submit" className="btn-primary whitespace-nowrap">
-                  Search
-                </button>
-              </form>
-
-              {results.length > 0 && (
-                <div className="overflow-x-auto rounded-card border border-ink/10">
-                  <table className="w-full text-sm">
-                    <thead className="bg-paper-raised text-ink-muted text-xs uppercase tracking-wide">
-                      <tr>
-                        <th className="text-left px-4 py-2">Name</th>
-                        <th className="text-left px-4 py-2">Shakha</th>
-                        <th className="text-left px-4 py-2">Type</th>
-                        <th className="text-left px-4 py-2">Status</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {results.map((p) => (
-                        <tr key={p['Participant ID']} className="border-t border-ink/10">
-                          <td className="px-4 py-2 text-ink">{p['Participant Name']}</td>
-                          <td className="px-4 py-2 text-ink-light">{p['Shakha Name']}</td>
-                          <td className="px-4 py-2 text-ink-light">{p['Participant Type']}</td>
-                          <td className="px-4 py-2 text-ink-light">{p['Active Status']}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
+              <ParticipantDirectory auth={{ adminEmail }} />
             </div>
           )}
         </div>

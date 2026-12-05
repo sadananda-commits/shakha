@@ -7,6 +7,7 @@ import { callHssApi } from '@/lib/hssApi';
 import { formatDisplayDate } from '@/lib/format';
 import { DashboardBundle, Shakha, ScheduleParticipationRow } from '@/lib/types';
 import { useParticipantTypes } from '@/lib/participation';
+import { exportTable, ExportFormat } from '@/lib/exportTable';
 
 const SESSION_KEY = 'hss_user_id';
 
@@ -540,6 +541,39 @@ export default function RecordShakhaNumbersPage() {
     [notAttendedIds, peopleById]
   );
 
+  // ----- download the Shakha's attendance report for the dates currently listed -----
+  function downloadReport(format: ExportFormat) {
+    const shakhaName =
+      shakhas.find((s) => s['Shakha ID'] === selectedShakhaId)?.['Shakha Name'] ||
+      dash?.shakha?.['Shakha Name'] ||
+      selectedShakhaId;
+    const columns = ['Date', 'Status', ...dayTypes.map((t) => t.label || t.key), 'Total'];
+    const totals = dayTypes.map(() => 0);
+    let grand = 0;
+    const data: (string | number)[][] = visibleRows.map((row) => {
+      const record = row as unknown as Record<string, unknown>;
+      const cancelled = /cancel/i.test(row.status || '');
+      const state = cancelled ? 'Cancelled' : row.reported ? 'Reported' : row.date <= today ? 'Not reported' : 'Upcoming';
+      const counts = dayTypes.map((t, i) => {
+        if (!row.reported) return '';
+        const n = Number(record[t.key]) || 0;
+        totals[i] += n;
+        return n;
+      });
+      const total = row.reported ? Number(record['Total']) || 0 : '';
+      if (row.reported) grand += Number(total) || 0;
+      return [row.date, state, ...counts, total];
+    });
+    data.push(['Total (reported dates)', '', ...totals, grand]);
+    exportTable(format, {
+      title: `HSS Denmark: Shakha attendance report, ${shakhaName}, ${year}`,
+      subtitle: onlyUnreported ? 'Only dates not yet reported' : dateFilter ? `Dates containing "${dateFilter}"` : 'All Shakha dates',
+      filename: `HSS-attendance-${shakhaName}-${year}`,
+      columns,
+      rows: data,
+    });
+  }
+
   // ----- early returns (all hooks are above this line) -----
   if (status === 'loading') {
     return (
@@ -696,6 +730,14 @@ export default function RecordShakhaNumbersPage() {
 
                       {!rowsLoading && typesReady && visibleRows.length === 0 && (
                         <p className="text-ink-muted text-sm">No Shakha dates match this filter.</p>
+                      )}
+
+                      {!rowsLoading && typesReady && visibleRows.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-3 text-sm">
+                          <span className="text-ink-muted">Download this report:</span>
+                          <button type="button" onClick={() => downloadReport('xlsx')} className="text-marigold-dark underline underline-offset-2">Excel</button>
+                          <button type="button" onClick={() => downloadReport('pdf')} className="text-marigold-dark underline underline-offset-2">PDF</button>
+                        </div>
                       )}
 
                       {!rowsLoading && typesReady && visibleRows.length > 0 && (

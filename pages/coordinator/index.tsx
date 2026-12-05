@@ -3,12 +3,12 @@ import Link from 'next/link';
 import Layout from '@/components/Layout';
 import DashboardSidebar, { SidebarItem } from '@/components/DashboardSidebar';
 import VisitRequestsCard from '@/components/VisitRequestsCard';
+import ParticipantDirectory from '@/components/ParticipantDirectory';
 import { callHssApi } from '@/lib/hssApi';
 import { formatDisplayDate } from '@/lib/format';
 import {
   CoordinatorDashboardBundle,
   DashboardBundle,
-  Participant,
   Shakha,
 } from '@/lib/types';
 
@@ -21,8 +21,6 @@ export default function CoordinatorPage() {
   const [shakhas, setShakhas] = useState<Shakha[]>([]);
   const [selectedShakhaId, setSelectedShakhaId] = useState('');
   const [bundle, setBundle] = useState<CoordinatorDashboardBundle | null>(null);
-  const [participants, setParticipants] = useState<Participant[]>([]);
-  const [query, setQuery] = useState('');
   const [deniedReason, setDeniedReason] = useState('');
 
   // Collapsed by default — these sections only load/render once the
@@ -89,21 +87,6 @@ export default function CoordinatorPage() {
       });
   }, [userId, selectedShakhaId]);
 
-  async function handleSearch(e: React.FormEvent) {
-    e.preventDefault();
-    if (!selectedShakhaId) return;
-    try {
-      const rows = await callHssApi<Participant[]>('getShakhaParticipants', {
-        userId,
-        shakhaId: selectedShakhaId,
-        query,
-      });
-      setParticipants(rows);
-    } catch {
-      setParticipants([]);
-    }
-  }
-
   if (status === 'loading') {
     return (
       <Layout>
@@ -161,7 +144,7 @@ export default function CoordinatorPage() {
     {
       key: 'participants',
       label: 'Participants',
-      description: 'Search and view participants registered with this Shakha.',
+      description: 'List, filter and download this Shakha\'s participants; click a name for details.',
       onClick: () => setSection('participants'),
       active: section === 'participants',
     },
@@ -264,40 +247,11 @@ export default function CoordinatorPage() {
                 {section === 'participants' && (
                   <div>
                     <h2 className="text-lg font-display font-semibold text-ink mb-3">Participants</h2>
-                    <form onSubmit={handleSearch} className="flex gap-2 mb-4">
-                      <input
-                        value={query}
-                        onChange={(e) => setQuery(e.target.value)}
-                        placeholder="Search by name…"
-                        className="input"
-                      />
-                      <button type="submit" className="btn-primary whitespace-nowrap">Search</button>
-                    </form>
-
-                    {participants.length > 0 && (
-                      <div className="overflow-x-auto rounded-card border border-ink/10">
-                        <table className="w-full text-sm">
-                          <thead className="bg-paper-raised text-ink-muted text-xs uppercase tracking-wide">
-                            <tr>
-                              <th className="text-left px-4 py-2">Name</th>
-                              <th className="text-left px-4 py-2">Age</th>
-                              <th className="text-left px-4 py-2">Type</th>
-                              <th className="text-left px-4 py-2">Status</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {participants.map((p) => (
-                              <tr key={p['Participant ID']} className="border-t border-ink/10">
-                                <td className="px-4 py-2 text-ink">{p['Participant Name']}</td>
-                                <td className="px-4 py-2 text-ink-light">{p.Age || '—'}</td>
-                                <td className="px-4 py-2 text-ink-light">{p['Participant Type']}</td>
-                                <td className="px-4 py-2 text-ink-light">{p['Active Status']}</td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    )}
+                    <ParticipantDirectory
+                      auth={{ userId }}
+                      shakhaId={selectedShakhaId}
+                      shakhaLabel={bundle.shakha['Shakha Name']}
+                    />
                   </div>
                 )}
 
