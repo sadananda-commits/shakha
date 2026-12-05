@@ -1,5 +1,7 @@
 // HSS Denmark Portal API — Supabase Edge Function.
 // Same contract as the old Apps Script web app: POST/GET with an "action" field, answers {success, data} or {success:false, error}.
+import { actions as directory } from './directory.ts';
+import { actions as gallery } from './gallery.ts';
 import { resetCache } from './lib.ts';
 import { publicActions } from './public.ts';
 import { accountActions } from './account.ts';
@@ -8,12 +10,11 @@ import { activityActions } from './activities.ts';
 import { adminActions } from './admin.ts';
 import { roleActions } from './roles.ts';
 import { actions as planning } from './planning.ts';
-import { actions as directory } from './directory.ts';
-import { actions as gallery } from './gallery.ts';
+
 
 const registry: Record<string, (p: any) => Promise<any>> = {
   ...publicActions, ...accountActions, ...coordinatorActions, ...activityActions, ...adminActions, ...roleActions,
-  ...planning,
+  ...planning,...directory, ...gallery,
 };
 const CORS = {
   'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'content-type, authorization, apikey, x-client-info',
