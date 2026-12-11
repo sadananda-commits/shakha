@@ -1,93 +1,157 @@
-// supabase/functions/api/gallery.ts
-// Photo Gallery on a private Supabase Storage bucket ("gallery", see 004_gallery_bucket.sql).
-// Folder layout:  common/   and   shakha-<ShakhaID>/   (e.g. shakha-S001/)
-// Photos can also simply be dropped into those folders in the Supabase dashboard (Storage > gallery).
-import { sb, needs, one, requireAdmin, requireCoordinatorOrAdmin, allShakhas } from './lib.ts';
+// gallery.ts - photo gallery. Files live in Cloudflare R2, details in table media_items.
+// Upload flow: 1) getGalleryUploadUrl  2) browser PUTs file straight to R2  3) confirmGalleryUpload
+import { sb } from "./lib.ts";
+import { signUpload, signView, headObject, deleteObject } from "./r2.ts";
+import {
+  identify, albumOf, shakhaOfAlbum, validAlbum, canViewAlbum, canManageAlbum,
+  COMMON, clip, must,
+} from "./access.ts";
 
-const BUCKET = 'gallery';
-const IMG = /\.(jpe?g|png|webp|gif)$/i;
-const MAX_BYTES = 3 * 1024 * 1024;           // the browser shrinks photos to ~0.5 MB before upload
-const folderOf = (album: string) => (album === 'common' ? 'common' : `shakha-${album}`);
+const EXT: Record<string, string> = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+  "image/gif": "gif",
+};
+const MAX_BYTES = 8 * 1024 * 1024; // the browser shrinks photos far below this
 
-type Who = { admin: boolean; viewable: Set<string> };   // viewable = shakha ids this person may see
-
-async function whoIs(p: any): Promise<Who> {
-  if (p.adminEmail) { await requireAdmin(p.adminEmail); return { admin: true, viewable: new Set() }; }
-  needs(p, ['userId']);
-  const u = await one('users', (q: any) => q.eq('user_id', p.userId));
-  if (!u) throw new Error('Please sign in to view the gallery.');
-  if (String(u.role) === 'Admin') return { admin: true, viewable: new Set() };
-  if (String(u.account_status ?? '').toLowerCase() !== 'active') throw new Error('Your account is not active yet.');
-  const viewable = new Set<string>();
-  if (u.shakha_id) viewable.add(String(u.shakha_id));
-  const { data } = await sb.from('shakha_coordinators').select('shakha_id').eq('user_id', p.userId);
-  (data ?? []).forEach((r: any) => viewable.add(String(r.shakha_id)));
-  return { admin: false, viewable };
+async function shakhaNames(): Promise<Map<string, { name: string; active: boolean }>> {
+  const { data, error } = await sb.from("shakhas").select("shakha_id, shakha_name, active_status");
+  if (error) throw new Error(error.message);
+  const m = new Map<string, { name: string; active: boolean }>();
+  for (const s of data ?? []) {
+    m.set(String(s.shakha_id), {
+      name: String(s.shakha_name ?? s.shakha_id),
+      active: String(s.active_status ?? "Active") !== "Inactive",
+    });
+  }
+  return m;
 }
 
-const canSee = (w: Who, album: string) => album === 'common' || w.admin || w.viewable.has(album);
+async function getGallery(p: any) {
+  const who = await identify(p);
+  const names = await shakhaNames();
 
-async function canManage(p: any, w: Who, album: string): Promise<boolean> {
-  if (w.admin) return true;
-  if (album === 'common') return false;                       // only Admins add to the common gallery
-  try { await requireCoordinatorOrAdmin(p.userId, album); return true; } catch { return false; }
+  const albumIds: string[] = who.admin
+    ? [COMMON, ...[...names.entries()].filter(([, v]) => v.active).map(([id]) => albumOf(id))]
+    : [COMMON, ...who.viewShakhas.map(albumOf)];
+
+  const { data: items, error } = await sb
+    .from("media_items")
+    .select("id, album, title, uploaded_by_name, uploaded_at, path")
+    .eq("kind", "photo")
+    .in("album", albumIds)
+    .order("uploaded_at", { ascending: false });
+  if (error) throw new Error(error.message);
+
+  const photos = await Promise.all(
+    (items ?? []).map(async (r: any) => ({
+      id: String(r.id),
+      album: String(r.album),
+      title: String(r.title ?? ""),
+      uploadedBy: String(r.uploaded_by_name ?? ""),
+      uploadedAt: String(r.uploaded_at ?? ""),
+      url: await signView(String(r.path)),
+    })),
+  );
+
+  const albums = albumIds
+    .map((album) => ({
+      album,
+      label: album === COMMON ? "Common" : (names.get(shakhaOfAlbum(album))?.name ?? album),
+      canManage: canManageAlbum(who, album),
+      photos: photos.filter((x) => x.album === album),
+    }))
+    .filter((a) => a.album === COMMON || a.canManage || a.photos.length > 0);
+
+  return { albums };
 }
 
-export const actions: Record<string, (p: any) => Promise<unknown>> = {
-  async getGallery(p) {
-    const w = await whoIs(p);
-    const shakhaMap = await allShakhas();
-    const albums = [{ key: 'common', label: 'Common gallery' }];
-    const ids = w.admin ? [...shakhaMap.keys()] : [...w.viewable];
-    ids.forEach((id) => albums.push({ key: id, label: String((shakhaMap.get(id) as any)?.['Shakha Name'] ?? id) }));
-    albums.sort((a, b) => (a.key === 'common' ? -1 : b.key === 'common' ? 1 : a.label.localeCompare(b.label)));
+// Step 1: check permission, hand the browser a one-time upload link.
+async function getGalleryUploadUrl(p: any) {
+  must(p, ["album", "contentType", "size"]);
+  const who = await identify(p);
+  const album = String(p.album);
+  const contentType = String(p.contentType);
+  const size = Number(p.size);
 
-    const album = String(p.album || 'common');
-    if (!canSee(w, album)) throw new Error('You do not have access to this gallery.');
+  if (!validAlbum(album)) throw new Error("Unknown album");
+  if (!canManageAlbum(who, album)) throw new Error("You cannot add photos to this album");
+  const ext = EXT[contentType];
+  if (!ext) throw new Error("Only JPEG, PNG, WebP or GIF photos are allowed");
+  if (!(size > 0) || size > MAX_BYTES) throw new Error("Photo is too large (max 8 MB)");
+  if (album !== COMMON) {
+    const names = await shakhaNames();
+    if (!names.has(shakhaOfAlbum(album))) throw new Error("Unknown Shakha");
+  }
 
-    const folder = folderOf(album);
-    const { data, error } = await sb.storage.from(BUCKET)
-      .list(folder, { limit: 1000, sortBy: { column: 'created_at', order: 'desc' } });
-    if (error) throw new Error(error.message);
-    const files = (data ?? []).filter((f: any) => f.id && IMG.test(f.name));
-    let photos: any[] = [];
-    if (files.length) {
-      const paths = files.map((f: any) => `${folder}/${f.name}`);
-      const signed = await sb.storage.from(BUCKET).createSignedUrls(paths, 3600);
-      if (signed.error) throw new Error(signed.error.message);
-      photos = (signed.data ?? []).map((s: any, i: number) => ({
-        path: s.path, name: files[i]?.name ?? '', url: s.signedUrl, createdAt: files[i]?.created_at ?? '',
-      })).filter((x: any) => x.url);
-    }
-    const manage = await canManage(p, w, album);
-    return { albums, album, photos, canUpload: manage, canDelete: manage };
-  },
+  const key = `${album}/${Date.now()}-${crypto.randomUUID().slice(0, 8)}.${ext}`;
+  const uploadUrl = await signUpload(key, contentType);
+  return { uploadUrl, key, contentType };
+}
 
-  async uploadGalleryPhoto(p) {
-    needs(p, ['album', 'dataUrl']);
-    const w = await whoIs(p);
-    const album = String(p.album);
-    if (!(await canManage(p, w, album))) throw new Error('You do not have permission to add photos here.');
-    const m = /^data:image\/(jpeg|png|webp|gif);base64,([A-Za-z0-9+/=]+)$/.exec(String(p.dataUrl));
-    if (!m) throw new Error('Unsupported image. Please use JPG, PNG or WebP.');
-    const bytes = Uint8Array.from(atob(m[2]), (c) => c.charCodeAt(0));
-    if (bytes.length > MAX_BYTES) throw new Error('This photo is too large (3 MB at most).');
-    const ext = m[1] === 'jpeg' ? 'jpg' : m[1];
-    const path = `${folderOf(album)}/${Date.now()}-${crypto.randomUUID().slice(0, 8)}.${ext}`;
-    const { error } = await sb.storage.from(BUCKET).upload(path, bytes, { contentType: `image/${m[1]}`, upsert: false });
-    if (error) throw new Error(error.message);
-    return { path };
-  },
+// Step 3: the file is in R2, record it.
+async function confirmGalleryUpload(p: any) {
+  must(p, ["album", "key"]);
+  const who = await identify(p);
+  const album = String(p.album);
+  const key = String(p.key);
 
-  async deleteGalleryPhoto(p) {
-    needs(p, ['path']);
-    const w = await whoIs(p);
-    const path = String(p.path);
-    const album = path.startsWith('common/') ? 'common' : path.startsWith('shakha-') ? path.slice(7, path.indexOf('/')) : '';
-    if (!album || path.includes('..')) throw new Error('Invalid photo.');
-    if (!(await canManage(p, w, album))) throw new Error('You do not have permission to delete this photo.');
-    const { error } = await sb.storage.from(BUCKET).remove([path]);
-    if (error) throw new Error(error.message);
-    return { path };
-  },
+  if (!validAlbum(album)) throw new Error("Unknown album");
+  if (!canManageAlbum(who, album)) throw new Error("You cannot add photos to this album");
+  if (!key.startsWith(album + "/") || key.includes("..")) throw new Error("Invalid file path");
+
+  const head = await headObject(key);
+  if (!head) throw new Error("The photo did not reach storage. Please try again.");
+  if (head.size > MAX_BYTES || !EXT[head.contentType]) {
+    await deleteObject(key);
+    throw new Error("File rejected (wrong type or too large)");
+  }
+
+  const { data, error } = await sb
+    .from("media_items")
+    .insert({
+      kind: "photo",
+      section: "gallery",
+      album,
+      title: clip(p.title, 120),
+      storage: "r2",
+      path: key,
+      mime_type: head.contentType,
+      size_bytes: head.size,
+      uploaded_by: who.id,
+      uploaded_by_name: who.name,
+    })
+    .select("id")
+    .limit(1);
+  if (error) throw new Error(error.message);
+  return { id: String(data?.[0]?.id ?? "") };
+}
+
+async function deleteGalleryPhoto(p: any) {
+  must(p, ["id"]);
+  const who = await identify(p);
+  const { data, error } = await sb
+    .from("media_items")
+    .select("id, album, path")
+    .eq("id", String(p.id))
+    .eq("kind", "photo")
+    .limit(1);
+  if (error) throw new Error(error.message);
+  const row = data?.[0];
+  if (!row) throw new Error("Photo not found");
+  if (!canViewAlbum(who, row.album) || !canManageAlbum(who, row.album)) {
+    throw new Error("You cannot delete photos in this album");
+  }
+  await deleteObject(String(row.path));
+  const del = await sb.from("media_items").delete().eq("id", row.id);
+  if (del.error) throw new Error(del.error.message);
+  return { deleted: true };
+}
+
+export const actions = {
+  getGallery,
+  getGalleryUploadUrl,
+  confirmGalleryUpload,
+  deleteGalleryPhoto,
 };

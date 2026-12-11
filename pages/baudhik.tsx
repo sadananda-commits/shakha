@@ -1,5 +1,14 @@
-import RepositoryPage from '@/components/RepositoryPage';
+import Layout from "@/components/Layout";
+import DocumentLibrary from "@/components/DocumentLibrary";
 
-export default function Baudhik() {
-  return <RepositoryPage category="Baudhik" title="Baudhik Repository" />;
+export default function BaudhikPage() {
+  return (
+    <Layout>
+      <DocumentLibrary
+        section="baudhik"
+        title="Baudhik"
+        intro="Study material and notes for Baudhik sessions."
+      />
+    </Layout>
+  );
 }

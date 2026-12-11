@@ -10,6 +10,7 @@ import { activityActions } from './activities.ts';
 import { adminActions } from './admin.ts';
 import { roleActions } from './roles.ts';
 import { actions as planning } from './planning.ts';
+import { actions as documentsActions } from "./documents.ts";
 
 
 const registry: Record<string, (p: any) => Promise<any>> = {
