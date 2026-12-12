@@ -248,7 +248,8 @@ export default function RecordShakhaNumbersPage() {
   const [day, setDay] = useState<ShakhaDay | null>(null);
   const [dayLoading, setDayLoading] = useState(false);
   const [dayError, setDayError] = useState('');
-  const [mode, setMode] = useState<'summary' | 'edit'>('edit');
+  const [mode, setMode] = useState<'summary' | 'edit' | 'numbers'>('edit');
+  const [numbers, setNumbers] = useState<Record<string, string>>({}); // "Numbers only" boxes
   const [rowIds, setRowIds] = useState<string[]>([]); // people shown in the table, in display order
   const [attendedIds, setAttendedIds] = useState<string[]>([]); // people the coordinator has confirmed
   const [notAttendedIds, setNotAttendedIds] = useState<string[]>([]); // registered people marked Not Attended
@@ -338,13 +339,33 @@ export default function RecordShakhaNumbersPage() {
     return map;
   }, [day]);
 
+  // Confirmed names already saved for this date, per category.
+  const namedCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    (day?.people ?? []).forEach((p) => {
+      if (p.attended) counts[p.typeKey] = (counts[p.typeKey] || 0) + 1;
+    });
+    return counts;
+  }, [day]);
+  const namedTotal = Object.values(namedCounts).reduce((a, b) => a + b, 0);
+
+  /** What the boxes start with: the saved report, otherwise the confirmed names. Never below the names. */
+  function startingNumber(d: ShakhaDay, key: string) {
+    const n = Math.max(d.reported ? d.summary.counts[key] || 0 : 0, namedCounts[key] || 0);
+    return n > 0 ? String(n) : '';
+  }
+
+  const numbersDirty =
+    !!day && mode === 'numbers' && day.types.some((t) => Number(numbers[t.key] || 0) !== Number(startingNumber(day, t.key) || 0));
+
   const dirty = useMemo(() => {
     if (!day) return false;
+    if (numbersDirty) return true;
     const key = (ids: string[]) => [...ids].sort().join('|');
     const savedAttended = day.people.filter((p) => p.attended).map((p) => p.participantId);
     const savedNot = day.people.filter((p) => p.notAttended).map((p) => p.participantId);
     return key(savedAttended) !== key(attendedIds) || key(savedNot) !== key(notAttendedIds);
-  }, [day, attendedIds, notAttendedIds]);
+  }, [day, attendedIds, notAttendedIds, numbersDirty]);
 
   // Warn before closing the tab with unsaved confirmations.
   useEffect(() => {
@@ -363,7 +384,7 @@ export default function RecordShakhaNumbersPage() {
   const typeLabel = (key: string) => dayTypes.find((t) => t.key === key)?.label ?? key;
 
   /** Puts a server payload on screen. Rows = everyone who RSVP'd Yes plus anyone already confirmed. */
-  function applyDay(d: ShakhaDay, nextMode: 'summary' | 'edit') {
+  function applyDay(d: ShakhaDay, nextMode: 'summary' | 'edit' | 'numbers') {
     const byId: Record<string, Person> = {};
     d.people.forEach((p) => {
       byId[p.participantId] = p;
@@ -406,6 +427,48 @@ export default function RecordShakhaNumbersPage() {
 
   function confirmDiscard() {
     return !dirty || window.confirm('You have unsaved changes for this date. Discard them?');
+  }
+
+  function openNumbers() {
+    if (!day || mode === 'numbers' || !confirmDiscard()) return;
+    applyDay(day, 'numbers'); // also drops any unsaved name ticks
+    setNumbers(Object.fromEntries(day.types.map((t) => [t.key, startingNumber(day, t.key)])));
+    setJustSaved(false);
+    setSaveError('');
+  }
+
+  function openNames() {
+    if (!day || mode === 'edit' || !confirmDiscard()) return;
+    applyDay(day, 'edit');
+    setSaveError('');
+  }
+
+  async function saveNumbers() {
+    if (!day) return;
+    const counts = Object.fromEntries(day.types.map((t) => [t.key, Number(numbers[t.key] || 0)]));
+    const bad = day.types.find((t) => !Number.isInteger(counts[t.key]) || counts[t.key] < (namedCounts[t.key] || 0));
+    if (bad) {
+      setSaveError(
+        `${bad.label}: enter a whole number of at least ${namedCounts[bad.key] || 0}. To go lower, change the confirmed names first.`
+      );
+      return;
+    }
+    setSaving(true);
+    setSaveError('');
+    try {
+      await callHssApi('submitParticipationReport', {
+        userId,
+        shakhaId: selectedShakhaId,
+        scheduleId: day.scheduleId,
+        ...counts,
+      });
+      loadDay(day.scheduleId); // comes back as the short summary
+      loadRows(); // refresh the calendar dots
+    } catch (err) {
+      setSaveError(errorMessage(err));
+    } finally {
+      setSaving(false);
+    }
   }
 
   function selectDate(iso: string) {
@@ -872,6 +935,105 @@ export default function RecordShakhaNumbersPage() {
                   </p>
                 )}
 
+                {/* ---- Choose how to record this date ---- */}
+                {day && !dayLoading && mode !== 'summary' && (
+                  <div className="flex gap-2" role="group" aria-label="How to record attendance">
+                    {([
+                      { key: 'edit', label: 'By name', open: openNames },
+                      { key: 'numbers', label: 'Numbers only', open: openNumbers },
+                    ] as const).map((o) => (
+                      <button
+                        key={o.key}
+                        type="button"
+                        aria-pressed={mode === o.key}
+                        onClick={o.open}
+                        className={`rounded-md border px-3 py-1.5 text-sm ${
+                          mode === o.key ? 'bg-ink text-paper border-ink' : 'border-ink/30 text-ink hover:bg-paper-raised'
+                        }`}
+                      >
+                        {o.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {/* ---- Numbers only ---- */}
+                {day && !dayLoading && mode === 'numbers' && (
+                  <div className="bg-paper-raised rounded-card border border-ink/10 p-4 sm:p-5 flex flex-col gap-3">
+                    <p className="text-sm text-ink">
+                      Number of attendees on {formatDisplayDate(day.date)}, by category.
+                    </p>
+                    {namedTotal > 0 && (
+                      <p className="text-xs text-ink-muted">
+                        {namedTotal} confirmed by name are already included. Raise a number to add people who were not
+                        recorded by name.
+                      </p>
+                    )}
+
+                    <table className="text-sm border-collapse w-full max-w-sm">
+                      <tbody>
+                        {day.types.map((t) => (
+                          <tr key={t.key} className="border-t border-ink/10">
+                            <td className="py-2 pr-4 text-ink">
+                              <label htmlFor={`count-${t.key}`}>{t.label}</label>
+                              {(namedCounts[t.key] || 0) > 0 && (
+                                <span className="ml-2 text-xs text-ink-muted">{namedCounts[t.key]} by name</span>
+                              )}
+                            </td>
+                            <td className="py-2 text-right">
+                              <input
+                                id={`count-${t.key}`}
+                                type="number"
+                                inputMode="numeric"
+                                min={namedCounts[t.key] || 0}
+                                step={1}
+                                value={numbers[t.key] ?? ''}
+                                placeholder="0"
+                                onChange={(e) => {
+                                  setSaveError('');
+                                  setNumbers((prev) => ({ ...prev, [t.key]: e.target.value }));
+                                }}
+                                className="input w-24"
+                              />
+                            </td>
+                          </tr>
+                        ))}
+                        <tr className="border-t border-ink/20">
+                          <td className="py-2 pr-4 font-semibold text-ink">Total</td>
+                          <td className="py-2 text-right font-semibold text-ink">
+                            {day.types.reduce((sum, t) => sum + (Number(numbers[t.key]) || 0), 0)}
+                          </td>
+                        </tr>
+                      </tbody>
+                    </table>
+
+                    {saveError && (
+                      <p className="text-sm text-marigold-dark" role="alert">
+                        {saveError}
+                      </p>
+                    )}
+
+                    <div className="flex items-center gap-4 flex-wrap">
+                      <button type="button" onClick={saveNumbers} disabled={saving} className="btn-primary">
+                        {saving ? 'Saving…' : 'Save numbers'}
+                      </button>
+                      {day.reported && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!confirmDiscard()) return;
+                            applyDay(day, 'summary');
+                            setSaveError('');
+                          }}
+                          className="text-sm text-ink-light underline underline-offset-2"
+                        >
+                          Back to summary
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
+
                 {/* ---- Saved date: short summary ---- */}
                 {day && !dayLoading && mode === 'summary' && (
                   <div className="bg-paper-raised rounded-card border border-ink/10 p-4 sm:p-5 flex flex-col gap-4">
@@ -900,9 +1062,24 @@ export default function RecordShakhaNumbersPage() {
                       <p className="text-xs text-ink-muted">These numbers were entered as a headcount, without names.</p>
                     )}
 
-                    <button type="button" onClick={() => setMode('edit')} className="btn-primary self-start">
-                      See and edit details
-                    </button>
+                    {namedTotal > 0 && day.summary.total > namedTotal && (
+                      <p className="text-xs text-ink-muted">
+                        {namedTotal} of these were recorded by name; the rest were added as numbers.
+                      </p>
+                    )}
+
+                    <div className="flex gap-3 flex-wrap">
+                      <button type="button" onClick={openNames} className="btn-primary">
+                        See and edit details
+                      </button>
+                      <button
+                        type="button"
+                        onClick={openNumbers}
+                        className="rounded-md border border-ink/30 px-3 py-1.5 text-sm text-ink hover:bg-paper"
+                      >
+                        Edit numbers
+                      </button>
+                    </div>
                   </div>
                 )}
 
@@ -922,6 +1099,13 @@ export default function RecordShakhaNumbersPage() {
                           Back to summary
                         </button>
                       </div>
+                    )}
+
+                    {namedTotal > 0 && day.summary.total > namedTotal && (
+                      <p className="text-sm text-marigold-dark">
+                        The saved total is {day.summary.total}, but only {namedTotal} are recorded by name. Saving names
+                        here will replace the total with the confirmed names only.
+                      </p>
                     )}
 
                     {day.headcountOnly && (

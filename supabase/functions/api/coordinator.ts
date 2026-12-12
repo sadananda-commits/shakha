@@ -187,6 +187,27 @@ export const coordinatorActions: Record<string, (p: any) => Promise<any>> = {
     const att: any[] = next ? await accountActions.getAttendanceForSchedule({ scheduleId: next.schedule_id }) : [];
     const all = await publicActions.getScheduleForShakha({ shakhaId: shakha['Shakha ID'], userId: p.userId, includeDrafts: true });
     const today = todayIso();
+
+    // Names behind the Going / Maybe / Not attending numbers. Built from the same
+    // attendance rows as the counts, so the two always match.
+    const names: Record<string, { participantId: string; name: string; type: string }[]> = { going: [], maybe: [], notGoing: [] };
+    if (att.length) {
+      const types = await activeTypes();
+      const byId: any = {}; parts.forEach((x) => (byId[x.participant_id] = x));
+      const missing = att.map((a) => a['Participant ID']).filter((id) => id && !byId[id]);
+      if (missing.length) (await rows('participants', (q) => q.in('participant_id', missing))).forEach((x) => (byId[x.participant_id] = x));
+      const bucket: any = { 'Yes': 'going', 'Not Sure': 'maybe', 'No': 'notGoing' };
+      for (const a of att) {
+        const key = bucket[a['Attendance Response']];
+        if (!key) continue;
+        const part = byId[a['Participant ID']];
+        const typeKey = part ? typeOnDate(part, dateOnly(next.date), types) : '';
+        const type = types.find((t) => String(t['Type Key']) === typeKey);
+        names[key].push({ participantId: String(a['Participant ID']), name: String(a['Participant Name'] || part?.participant_name || ''), type: type ? String(type['Label']) : OTHERS_KEY });
+      }
+      Object.values(names).forEach((list) => list.sort((a, b) => a.name.localeCompare(b.name)));
+    }
+
     return {
       shakha,
       summary: {
@@ -197,7 +218,7 @@ export const coordinatorActions: Record<string, (p: any) => Promise<any>> = {
       nextSchedule: next ? await scheduleSheet(next) : null,
       nextShakhaAttendance: {
         going: att.filter((a) => a['Attendance Response'] === 'Yes').length, maybe: att.filter((a) => a['Attendance Response'] === 'Not Sure').length,
-        notGoing: att.filter((a) => a['Attendance Response'] === 'No').length, total: att.length,
+        notGoing: att.filter((a) => a['Attendance Response'] === 'No').length, total: att.length, names,
       },
       sessionsConducted: all.filter((s: any) => s['Status'] === 'Completed').length,
       upcomingSessions: all.filter((s: any) => dateOnly(s['Date']) >= today).length,

@@ -152,7 +152,13 @@ export interface CoordinatorDashboardBundle {
   shakha: Shakha;
   summary: CoordinatorSummary;
   nextSchedule: ScheduleEntry | null;
-  nextShakhaAttendance: { going: number; maybe: number; notGoing: number; total: number };
+  nextShakhaAttendance: {
+    going: number;
+    maybe: number;
+    notGoing: number;
+    total: number;
+    names?: Record<'going' | 'maybe' | 'notGoing', { participantId: string; name: string; type: string }[]>;
+  };
   sessionsConducted: number;
   upcomingSessions: number;
 }

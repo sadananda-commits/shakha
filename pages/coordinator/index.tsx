@@ -14,6 +14,14 @@ import {
 
 const SESSION_KEY = 'hss_user_id';
 
+const RSVP_GROUPS = [
+  { key: 'going', label: 'Going' },
+  { key: 'maybe', label: 'Maybe' },
+  { key: 'notGoing', label: 'Not attending' },
+] as const;
+
+type RsvpKey = (typeof RSVP_GROUPS)[number]['key'];
+
 export default function CoordinatorPage() {
   const [status, setStatus] = useState<'loading' | 'denied' | 'pickShakha' | 'ready'>('loading');
   const [userId, setUserId] = useState('');
@@ -26,6 +34,8 @@ export default function CoordinatorPage() {
   // Collapsed by default — these sections only load/render once the
   // Coordinator actually clicks in to see them.
   const [section, setSection] = useState<'overview' | 'participants' | 'visitRequests'>('overview');
+  // Which RSVP number on the Next Shakha card is opened to show names.
+  const [openRsvp, setOpenRsvp] = useState<RsvpKey | ''>('');
 
   // Step 1: figure out who's logged in and whether they're a Coordinator
   // or an Admin acting as a super-user (Admins aren't tied to one Shakha,
@@ -73,6 +83,7 @@ export default function CoordinatorPage() {
     if (!userId || !selectedShakhaId) return;
     if (status !== 'ready' && status !== 'pickShakha') return;
 
+    setOpenRsvp('');
     callHssApi<CoordinatorDashboardBundle>('getCoordinatorDashboard', {
       userId,
       shakhaId: selectedShakhaId,
@@ -234,11 +245,40 @@ export default function CoordinatorPage() {
                         <p className="text-xs font-mono uppercase tracking-wide text-marigold mb-2">
                           Next Shakha — {formatDisplayDate(bundle.nextSchedule.Date)}
                         </p>
-                        <div className="flex gap-6 text-sm">
-                          <span>Going: <strong>{bundle.nextShakhaAttendance.going}</strong></span>
-                          <span>Maybe: <strong>{bundle.nextShakhaAttendance.maybe}</strong></span>
-                          <span>Not attending: <strong>{bundle.nextShakhaAttendance.notGoing}</strong></span>
+                        <div className="flex flex-wrap gap-3 text-sm">
+                          {RSVP_GROUPS.map((g) => {
+                            const count = bundle.nextShakhaAttendance[g.key];
+                            const open = openRsvp === g.key;
+                            return (
+                              <button
+                                key={g.key}
+                                type="button"
+                                disabled={count === 0}
+                                aria-expanded={open}
+                                onClick={() => setOpenRsvp(open ? '' : g.key)}
+                                className={`rounded-md border px-3 py-1.5 ${
+                                  open ? 'bg-paper text-ink border-paper' : 'border-paper/30'
+                                } disabled:border-transparent disabled:opacity-60`}
+                              >
+                                {g.label}: <strong className={count > 0 ? 'underline underline-offset-2' : ''}>{count}</strong>
+                              </button>
+                            );
+                          })}
                         </div>
+
+                        {openRsvp && (
+                          <ul className="mt-4 border-t border-paper/20 text-sm">
+                            {(bundle.nextShakhaAttendance.names?.[openRsvp] ?? []).map((person) => (
+                              <li key={person.participantId} className="flex justify-between gap-3 border-b border-paper/10 py-1.5">
+                                <span>{person.name}</span>
+                                <span className="opacity-70">{person.type}</span>
+                              </li>
+                            ))}
+                            {!bundle.nextShakhaAttendance.names && (
+                              <li className="py-1.5 opacity-70">Names are not available yet. Deploy the updated backend.</li>
+                            )}
+                          </ul>
+                        )}
                       </div>
                     )}
                   </>
