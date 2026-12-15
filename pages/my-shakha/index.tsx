@@ -313,6 +313,18 @@ function Dashboard({
   const { user, shakha, nextSchedule, scheduleActivities, participants, attendance } = dashboard;
   const [section, setSection] = useState<Section>('next');
   const [addingParticipant, setAddingParticipant] = useState(false);
+  const [participantMsg, setParticipantMsg] = useState('');
+
+  async function removeFamilyMember(id: string, name: string) {
+    if (!window.confirm(`Remove ${name} from your family list? They will no longer appear in attendance or RSVP.`)) return;
+    setParticipantMsg('');
+    try {
+      await callHssApi('removeParticipant', { userId: user['User ID'], participantId: id });
+      onRefresh();
+    } catch (err) {
+      setParticipantMsg(err instanceof HssApiError ? err.message : 'Could not remove this person.');
+    }
+  }
 
   // --- Shakha switcher -------------------------------------------------
   // The person's own Shakha is the default. "Select Shakha" reveals a
@@ -563,12 +575,24 @@ function Dashboard({
                   </div>
                   <ul className="flex flex-col gap-2">
                     {participants.map((p) => (
-                      <li key={p['Participant ID']} className="flex justify-between text-sm">
+                      <li key={p['Participant ID']} className="flex items-center justify-between gap-3 text-sm">
                         <span className="text-ink">{p['Participant Name']}</span>
-                        <span className="text-ink-muted">{p.Relationship}</span>
+                        <span className="flex items-center gap-3">
+                          <span className="text-ink-muted">{p.Relationship}</span>
+                          {p.Relationship !== 'Self' && (
+                            <button
+                              type="button"
+                              onClick={() => removeFamilyMember(p['Participant ID'], p['Participant Name'])}
+                              className="text-vermilion underline underline-offset-2"
+                            >
+                              Remove
+                            </button>
+                          )}
+                        </span>
                       </li>
                     ))}
                   </ul>
+                  {participantMsg && <p className="mt-3 text-sm text-vermilion">{participantMsg}</p>}
                 </div>
 
                 {addingParticipant && (

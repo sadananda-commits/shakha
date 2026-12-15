@@ -6,6 +6,28 @@ import {
 } from './lib.ts';
 import { nextScheduleRow, publicActions, pick } from './public.ts';
 
+/** Same person = same name (ignoring case, extra spaces and accents) and same date of birth. */
+const normName = (s: any) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+
+/**
+ * Refuses a participant who already exists on the platform, whether registered as an account holder
+ * (Self) or added as a family member. Removed (Inactive) people and participants of rejected accounts
+ * do not count. excludeId lets an edit keep its own row.
+ */
+async function assertNotDuplicate(name: any, dob: any, excludeId?: string) {
+  const day = String(dob ?? '').slice(0, 10);
+  const same = (await rows('participants', (q) => q.eq('date_of_birth', day).eq('active_status', 'Active')))
+    .filter((r) => r.participant_id !== excludeId && normName(r.participant_name) === normName(name));
+  if (!same.length) return;
+  const owners = await rows('users', (q) => q.in('user_id', same.map((r) => r.primary_user_id)), 'user_id,account_status');
+  const live = same.filter((r) => { const o = owners.find((u) => u.user_id === r.primary_user_id); return !o || o.account_status !== 'Rejected'; });
+  if (!live.length) return;
+  throw new Error(
+    `${String(name).trim()} (date of birth ${day}) already exists on the platform` +
+    (live[0].participant_kind === 'Family' ? ' as a family member of another account.' : ' as a registered participant.') +
+    ' If this is a mistake, the existing entry must be removed first.');
+}
+
 const APPROVER_EMAIL = Deno.env.get('APPROVER_EMAIL') || 'khel.hss@gmail.com';
 const esc = (s: any) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
@@ -68,6 +90,7 @@ export const accountActions: Record<string, (p: any) => Promise<any>> = {
     }
     const shakha = await getShakha(p.shakhaId);
     if (!shakha) throw new Error('Invalid Shakha selected.');
+    await assertNotDuplicate(p.fullName, p.dateOfBirth);
     const age = calculateAge(p.dateOfBirth);
     const token = crypto.randomUUID();
     const today = todayIso();
@@ -123,6 +146,7 @@ export const accountActions: Record<string, (p: any) => Promise<any>> = {
     await update('users', 'user_id', p.userId, D('users', patch));
     if (patch['Full Name']) {
       const self = await one('participants', (q) => q.eq('primary_user_id', p.userId).eq('relationship', 'Self'));
+      if (self) await assertNotDuplicate(patch['Full Name'], self.date_of_birth, self.participant_id);
       if (self) await update('participants', 'participant_id', self.participant_id, { participant_name: patch['Full Name'] });
     }
     return { userId: p.userId, updated: true };
@@ -158,6 +182,7 @@ export const accountActions: Record<string, (p: any) => Promise<any>> = {
     if (!user) throw new Error('User not found.');
     const shakha = await getShakha(p.shakhaId || user.shakha_id);
     if (!shakha) throw new Error('Invalid Shakha.');
+    await assertNotDuplicate(p.name, p.dateOfBirth);
     const today = todayIso();
     const row = await insert('participants', {
       primary_user_id: p.userId, participant_name: p.name, age: calculateAge(p.dateOfBirth), date_of_birth: String(p.dateOfBirth).slice(0, 10),
@@ -174,15 +199,19 @@ export const accountActions: Record<string, (p: any) => Promise<any>> = {
     const map: any = { name: 'Participant Name', dateOfBirth: 'Date of Birth', relationship: 'Relationship', gender: 'Gender', address: 'Address', phone: 'Phone', email: 'Email', emergencyContact: 'Emergency Contact' };
     const patch: any = {};
     for (const k of Object.keys(map)) if (p[k] !== undefined) patch[map[k]] = p[k];
+    if (p.name !== undefined || p.dateOfBirth !== undefined)
+      await assertNotDuplicate(p.name ?? row.participant_name, p.dateOfBirth ?? row.date_of_birth, row.participant_id);
     const db = D('participants', patch);
     if (p.dateOfBirth !== undefined) db.age = calculateAge(p.dateOfBirth);
     await update('participants', 'participant_id', p.participantId, db);
     return { participantId: p.participantId, updated: true };
   },
   async removeParticipant(p) {
-    if (!p.participantId) throw new Error('participantId is required.');
+    needs(p, ['userId', 'participantId']);
     const row = await one('participants', (q) => q.eq('participant_id', p.participantId));
     if (!row) throw new Error('Participant not found.');
+    if (row.primary_user_id !== p.userId) throw new Error('You can only remove members of your own family.');
+    if (row.relationship === 'Self') throw new Error('You cannot remove yourself. Ask an admin to close your account.');
     await update('participants', 'participant_id', p.participantId, { active_status: 'Inactive' });
     return { participantId: p.participantId, removed: true };
   },
