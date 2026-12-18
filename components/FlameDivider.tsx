@@ -24,7 +24,7 @@ export default function FlameDivider({ className = '' }: { className?: string })
           <g key={i} transform={`translate(${x} ${y}) scale(${scale})`}>
             <path
               d="M0 10 C-4 4 -3 -2 0 -8 C3 -2 4 4 0 10 Z"
-              fill={i % 2 === 0 ? '#E08D3C' : '#A23B2E'}
+              fill={i % 2 === 0 ? '#F28C28' : '#C2362B'}
               opacity={0.55 + Math.sin(t * Math.PI) * 0.45}
             />
           </g>

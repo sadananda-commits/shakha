@@ -387,7 +387,7 @@ function ScheduleCalendar({
                 {cell.date.getDate()}
               </span>
               {entry && (
-                <span className={`text-[11px] leading-tight font-medium line-clamp-2 ${cancelled ? 'text-vermilion' : 'text-ink'}`}>
+                <span className={`text-xs leading-tight font-medium line-clamp-2 ${cancelled ? 'text-vermilion' : 'text-ink'}`}>
                   {cancelled ? 'Cancelled' : entry['Publish Status'] === 'Draft' ? 'Draft' : entry.Status}
                 </span>
               )}

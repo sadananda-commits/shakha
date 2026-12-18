@@ -1,32 +1,56 @@
-@import url('https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,500&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap');
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-html {
-  scroll-behavior: smooth;
-}
+/* Fonts (Inter and Plus Jakarta Sans) are loaded in pages/_document.tsx. */
 
-body {
-  @apply bg-paper text-ink font-sans antialiased;
-}
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
 
-h1, h2, h3, h4 {
-  @apply font-display;
+  body {
+    @apply bg-paper text-ink font-sans antialiased;
+    /* Soft saffron glow top right, soft navy haze top left. Only the top of the page, so it stays light on long pages. */
+    background-image:
+      radial-gradient(900px 420px at 100% 0%, rgba(242, 140, 40, 0.14), transparent 70%),
+      radial-gradient(800px 420px at 0% 0%, rgba(22, 33, 62, 0.06), transparent 70%);
+    background-repeat: no-repeat;
+  }
+
+  h1, h2, h3, h4 {
+    @apply font-display tracking-tight;
+    text-wrap: balance;
+  }
+
+  img, svg, video {
+    max-width: 100%;
+  }
 }
 
 :focus-visible {
-  outline: 2px solid theme('colors.marigold.DEFAULT');
+  outline: 2px solid theme('colors.marigold.dark');
   outline-offset: 2px;
 }
 
+/* Numbers and small caps labels line up in columns. */
+.font-mono {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 16px text keeps iPhones from zooming in when a field is tapped. */
 .input {
-  @apply w-full rounded-card border border-ink/20 bg-paper-raised px-4 py-2.5 text-ink placeholder:text-ink-muted focus:border-marigold outline-none transition-colors;
+  @apply w-full rounded-card border border-ink/20 bg-paper-raised px-4 py-2.5 text-base text-ink shadow-sm outline-none transition placeholder:text-ink-muted focus:border-marigold focus:ring-2 focus:ring-marigold/30;
 }
 
 .btn-primary {
-  @apply px-6 py-3 rounded-card bg-ink text-paper font-medium disabled:opacity-60 hover:bg-ink-light transition-colors;
+  @apply inline-flex min-h-[2.75rem] items-center justify-center gap-2 rounded-card bg-marigold px-5 py-2.5 font-semibold text-ink shadow-sm transition hover:bg-marigold-dark hover:text-white hover:shadow-md active:translate-y-px disabled:cursor-not-allowed disabled:opacity-60;
+}
+
+.btn-secondary {
+  @apply inline-flex min-h-[2.75rem] items-center justify-center gap-2 rounded-card border border-ink/20 bg-paper-raised px-5 py-2.5 font-semibold text-ink shadow-sm transition hover:border-marigold hover:shadow-md active:translate-y-px disabled:cursor-not-allowed disabled:opacity-60;
 }
 
 @media (prefers-reduced-motion: reduce) {

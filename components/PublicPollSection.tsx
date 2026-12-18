@@ -22,7 +22,7 @@ export default function PublicPollSection() {
   if (failed || (data && data.polls.length === 0)) return null;
 
   return (
-    <section className="mx-auto max-w-5xl px-4 py-12 sm:px-6" aria-labelledby="public-polls-title">
+    <section className="mx-auto max-w-6xl px-4 py-12 sm:px-6" aria-labelledby="public-polls-title">
       <p className="mb-1 font-mono text-xs uppercase tracking-widest text-marigold-dark">Community polls</p>
       <h2 id="public-polls-title" className="mb-1 font-display text-2xl font-semibold text-ink">Have your say</h2>
       <p className="mb-6 text-sm text-ink-light">Anyone can vote. Type your name, or sign in to vote as yourself.</p>

@@ -7,36 +7,49 @@ module.exports = {
   theme: {
     extend: {
       colors: {
-        // Deep indigo — night sky over a Danish winter shakha, also a
-        // traditional indigo-dye blue. Primary text, nav, headings.
+        // Deep navy: headings, nav, dark surfaces. Contrast on paper: 14.9 (ink), 9.0 (light), 5.3 (muted).
         ink: {
-          DEFAULT: '#1B2A4A',
-          light: '#3D4A68',
-          muted: '#6B7590',
+          DEFAULT: '#16213E',
+          light: '#394560',
+          muted: '#5B6781',
         },
-        // Warm sandstone paper — background. Shifted warmer/more ochre
-        // than the generic cream default.
+        // Warm off-white page, pure white cards (raised) so cards read crisply.
         paper: {
-          DEFAULT: '#F5F0E2',
-          raised: '#FBF8F0',
+          DEFAULT: '#FAF7F2',
+          raised: '#FFFFFF',
         },
-        // Marigold — the flame accent. Used sparingly: CTAs, active states.
+        // Saffron: the flame accent. DEFAULT for fills and buttons, dark for text on light
+        // backgrounds (contrast 4.7 on paper, 5.0 on white), light for soft tints.
         marigold: {
-          DEFAULT: '#E08D3C',
-          dark: '#C06F28',
+          DEFAULT: '#F28C28',
+          dark: '#B45309',
+          light: '#FFF1DC',
         },
-        // Vermilion — flame tip / alerts / "no" states.
-        vermilion: '#A23B2E',
-        // Sage — confirmed / "yes" states, a quiet third accent.
-        sage: '#5C7A5E',
+        // Flame tip, alerts, "no" states (contrast 5.1 on paper).
+        vermilion: '#C2362B',
+        // Confirmed / "yes" states (contrast 4.9 on white).
+        sage: '#3F7D58',
       },
+      // One pair across the whole site: Plus Jakarta Sans for headings, Inter for everything else.
+      // font-mono is kept as a class name (labels, counts) but renders in Inter with tabular figures.
       fontFamily: {
-        display: ['Fraunces', 'ui-serif', 'Georgia', 'serif'],
-        sans: ['"IBM Plex Sans"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
-        mono: ['"IBM Plex Mono"', 'ui-monospace', 'monospace'],
+        display: ['"Plus Jakarta Sans"', 'Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        sans: ['Inter', 'ui-sans-serif', 'system-ui', '-apple-system', 'Segoe UI', 'sans-serif'],
+        mono: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+      },
+      // One readable scale on every screen size: nothing below 13px, body copy 16px.
+      fontSize: {
+        xs: ['0.8125rem', { lineHeight: '1.25rem' }],
+        sm: ['0.9375rem', { lineHeight: '1.5rem' }],
+        base: ['1rem', { lineHeight: '1.65rem' }],
+        lg: ['1.125rem', { lineHeight: '1.75rem' }],
+        xl: ['1.25rem', { lineHeight: '1.85rem' }],
       },
       borderRadius: {
-        card: '0.75rem',
+        card: '0.875rem',
+      },
+      boxShadow: {
+        soft: '0 1px 2px rgba(22, 33, 62, 0.05), 0 4px 16px rgba(22, 33, 62, 0.06)',
       },
     },
   },

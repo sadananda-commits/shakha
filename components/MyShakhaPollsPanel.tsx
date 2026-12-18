@@ -49,7 +49,7 @@ export default function MyShakhaPollsPanel({ auth }: { auth: Auth }) {
           <span className="text-marigold-dark"><ChartIcon /></span>
           <span className="font-display font-semibold">Polls</span>
           {waiting > 0 && (
-            <span className="rounded-full bg-vermilion px-2 py-0.5 text-[11px] font-bold text-paper" aria-label={`${waiting} waiting for your vote`}>{waiting}</span>
+            <span className="rounded-full bg-vermilion px-2 py-0.5 text-xs font-bold text-paper" aria-label={`${waiting} waiting for your vote`}>{waiting}</span>
           )}
           <span className={`ml-auto text-xs text-ink-muted transition-transform ${expanded ? 'rotate-180' : ''}`} aria-hidden="true">▾</span>
         </button>

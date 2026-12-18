@@ -97,7 +97,7 @@ export default function BookReadingStats() {
                         contentStyle={{ fontSize: 12, borderRadius: 8 }}
                         formatter={(value) => [`${value}`, 'Pages Read']}
                       />
-                      <Bar dataKey="pagesRead" fill="#C24914" radius={[4, 4, 0, 0]} />
+                      <Bar dataKey="pagesRead" fill="#B45309" radius={[4, 4, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
@@ -122,7 +122,7 @@ export default function BookReadingStats() {
                         contentStyle={{ fontSize: 12, borderRadius: 8 }}
                         formatter={(value) => [`${value}`, 'Participants']}
                       />
-                      <Bar dataKey="participants" fill="#2E4374" radius={[4, 4, 0, 0]} />
+                      <Bar dataKey="participants" fill="#394560" radius={[4, 4, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>

@@ -89,12 +89,12 @@ export default function ParticipationStats({
                   <XAxis dataKey="label" tick={{ fontSize: 11 }} interval={0} angle={-20} textAnchor="end" height={60} />
                   <YAxis tick={{ fontSize: 11 }} allowDecimals={false} />
                   <Tooltip contentStyle={{ fontSize: 12, borderRadius: 8 }} />
-                  <Bar dataKey="total" name="Weekly Attendance" fill="#C24914" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="total" name="Weekly Attendance" fill="#B45309" radius={[4, 4, 0, 0]} />
                   <Line
                     type="monotone"
                     dataKey="cumulative"
                     name="Cumulative Total"
-                    stroke="#2E4374"
+                    stroke="#394560"
                     strokeWidth={2}
                     dot={false}
                   />

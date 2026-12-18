@@ -56,7 +56,7 @@ export default function MyShakhaPage() {
       <div
         className={
           view === 'dashboard'
-            ? 'max-w-5xl mx-auto px-4 sm:px-6 py-12'
+            ? 'max-w-6xl mx-auto px-4 sm:px-6 py-12'
             : 'max-w-2xl mx-auto px-4 sm:px-6 py-12'
         }
       >

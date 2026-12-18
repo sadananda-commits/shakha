@@ -145,7 +145,7 @@ export default function PollCard({
             {!poll.isOpen && <> · <strong className="text-vermilion">{poll.status === 'expired' ? 'Ended' : 'Closed'}</strong></>}
           </p>
           {poll.isHost && (
-            <p className="mt-1 flex flex-wrap gap-1.5 text-[11px]">
+            <p className="mt-1 flex flex-wrap gap-1.5 text-xs">
               <span className="rounded-full bg-ink/5 px-2 py-0.5 text-ink-light">For: {AUDIENCE_LABEL[poll.audience]}</span>
               <span className="rounded-full bg-ink/5 px-2 py-0.5 text-ink-light">Shakhas: {poll.shakhaNames.length ? poll.shakhaNames.join(', ') : 'All'}</span>
               <span className="rounded-full bg-ink/5 px-2 py-0.5 text-ink-light">Results: {RESULTS_LABEL[poll.resultsVisibility]}</span>
@@ -171,7 +171,7 @@ export default function PollCard({
                       />
                     )}
                     {o.text}
-                    {mine && <span className="rounded-full bg-marigold/30 px-2 py-0.5 text-[11px] font-semibold text-ink">Your vote</span>}
+                    {mine && <span className="rounded-full bg-marigold/30 px-2 py-0.5 text-xs font-semibold text-ink">Your vote</span>}
                   </span>
                   {showResults && o.votes !== null && (
                     <span className="whitespace-nowrap font-mono text-xs text-ink-light">

@@ -85,7 +85,7 @@ export default function GalleryPage() {
 
   return (
     <Layout>
-      <div className="mx-auto max-w-5xl p-4 sm:p-6">
+      <div className="mx-auto max-w-6xl p-4 sm:p-6">
         <h1 className="text-2xl font-semibold">Photo Gallery</h1>
 
         {auth === null && <p className="mt-3">Please sign in to see the gallery.</p>}

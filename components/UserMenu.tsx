@@ -73,7 +73,7 @@ export default function UserMenu() {
               {name}
             </span>
             {isAdmin && (
-              <span className="text-[10px] font-mono uppercase tracking-wide bg-marigold/15 text-marigold-dark px-1.5 py-0.5 rounded">
+              <span className="text-xs font-mono uppercase tracking-wide bg-marigold/15 text-marigold-dark px-1.5 py-0.5 rounded">
                 Admin
               </span>
             )}

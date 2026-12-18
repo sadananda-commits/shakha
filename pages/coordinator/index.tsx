@@ -182,7 +182,7 @@ export default function CoordinatorPage() {
 
   return (
     <Layout>
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 py-12 flex flex-col gap-6">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-12 flex flex-col gap-6">
         <div className="flex items-center justify-between flex-wrap gap-3">
           <div>
             <p className="text-xs font-mono uppercase tracking-wide text-marigold-dark">

@@ -362,7 +362,7 @@ function StatusPill({ status }: { status: string }) {
       ? 'bg-marigold/15 text-marigold-dark'
       : 'bg-ink/10 text-ink-muted';
   return (
-    <span className={`text-[10px] font-mono uppercase tracking-wide px-1.5 py-0.5 rounded whitespace-nowrap ${cls}`}>
+    <span className={`text-xs font-mono uppercase tracking-wide px-1.5 py-0.5 rounded whitespace-nowrap ${cls}`}>
       {status}
     </span>
   );
