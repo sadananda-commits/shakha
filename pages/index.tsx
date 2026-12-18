@@ -3,6 +3,7 @@ import Link from 'next/link';
 import Layout from '@/components/Layout';
 import FlameDivider from '@/components/FlameDivider';
 import ActivityCard from '@/components/ActivityCard';
+import PublicPollSection from '@/components/PublicPollSection';
 import { callHssApi } from '@/lib/hssApi';
 import { Activity } from '@/lib/types';
 
@@ -52,6 +53,8 @@ export default function HomePage() {
           </Link>
         </div>
       </section>
+
+      <PublicPollSection />
 
       <section className="max-w-5xl mx-auto px-4 sm:px-6 py-12">
         <h2 className="text-2xl font-display font-semibold text-ink mb-6">

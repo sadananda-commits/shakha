@@ -5,6 +5,7 @@ import NextShakhaCard from '@/components/NextShakhaCard';
 import ActivitiesCard from '@/components/ActivitiesCard';
 import ProfileCard from '@/components/ProfileCard';
 import AddParticipantForm from '@/components/AddParticipantForm';
+import MyShakhaPollsPanel from '@/components/MyShakhaPollsPanel';
 import ScheduleActivitiesTable from '@/components/ScheduleActivitiesTable';
 import ShakhaLeadersCard from '@/components/ShakhaLeadersCard';
 import VisitRequestForm from '@/components/VisitRequestForm';
@@ -501,7 +502,7 @@ function Dashboard({
 
       {/* Own Shakha: the full dashboard. */}
       {viewingHome && (
-        <div className="flex flex-col sm:flex-row gap-6">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap lg:flex-nowrap gap-6">
           <nav className="sm:w-52 flex-shrink-0">
             <div className="flex sm:flex-col gap-1 overflow-x-auto sm:overflow-visible pb-1 sm:pb-0">
               {NAV_ITEMS.map((item) => (
@@ -608,6 +609,10 @@ function Dashboard({
               </>
             )}
           </div>
+
+          <aside className="w-full lg:w-80 flex-shrink-0">
+            <MyShakhaPollsPanel auth={{ userId: user['User ID'] }} />
+          </aside>
         </div>
       )}
     </div>

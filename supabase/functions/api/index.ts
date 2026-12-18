@@ -11,11 +11,12 @@ import { adminActions } from './admin.ts';
 import { roleActions } from './roles.ts';
 import { actions as planning } from './planning.ts';
 import { actions as documentsActions } from "./documents.ts";
+import { actions as pollActions } from "./polls.ts";
 
 
 const registry: Record<string, (p: any) => Promise<any>> = {
   ...publicActions, ...accountActions, ...coordinatorActions, ...activityActions, ...adminActions, ...roleActions,
-  ...planning,...directory, ...gallery,
+  ...planning, ...directory, ...gallery, ...documentsActions, ...pollActions,
 };
 const CORS = {
   'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'content-type, authorization, apikey, x-client-info',
