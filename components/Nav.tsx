@@ -8,6 +8,7 @@ const LINKS = [
   { href: '/find-shakha', label: 'Find a Shakha' },
   { href: '/my-shakha', label: 'My Shakha' },
 { href: '/gallery', label: 'Photo Gallery' },
+  { href: '/useful-links', label: 'Useful Links' },
 ];
 
 const ACTION_LINKS = [
@@ -19,7 +20,7 @@ export default function Nav() {
   const router = useRouter();
 
   return (
-    <header className="sticky top-0 z-30 bg-paper/90 backdrop-blur border-b border-ink/10">
+    <div className="w-full min-w-0 bg-paper/90 backdrop-blur border-b border-ink/10">
       <div className="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-8">
         <Link
           href="/"
@@ -80,6 +81,6 @@ export default function Nav() {
           </Link>
         ))}
       </nav>
-    </header>
+    </div>
   );
 }
