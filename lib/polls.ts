@@ -14,6 +14,8 @@ export type Poll = {
   audience: Audience;
   namesVisibility: NamesLevel;
   resultsVisibility: ResultsLevel;
+  shakhaIds: string[];
+  shakhaNames: string[];
   createdBy: string;
   createdByName: string;
   createdAt: string;
@@ -23,6 +25,7 @@ export type Poll = {
   isHost: boolean;
   canManage: boolean;
   canVote: boolean;
+  canChangeVote: boolean;
   hasVoted: boolean;
   myOptionId: string | null;
   canSeeResults: boolean;
@@ -33,7 +36,12 @@ export type Poll = {
 };
 export type PollsPayload = {
   polls: Poll[];
-  viewer: { role: 'guest' | 'member' | 'coordinator' | 'admin'; name: string; canCreate: Audience[] };
+  viewer: {
+    role: 'guest' | 'member' | 'coordinator' | 'admin';
+    name: string;
+    canCreate: Audience[];
+    shakhaChoices: { id: string; name: string }[];
+  };
 };
 
 export const AUDIENCE_LABEL: Record<Audience, string> = {
@@ -56,6 +64,7 @@ export const RESULTS_LABEL: Record<ResultsLevel, string> = {
   only_coordinators: 'Only Coordinators',
   only_admins: 'Only Admins',
 };
+export const KEEP_END = -1; // edit form: leave the end date as it is
 export const DURATIONS: { label: string; hours: number }[] = [
   { label: 'No end date', hours: 0 },
   { label: '1 day', hours: 24 },

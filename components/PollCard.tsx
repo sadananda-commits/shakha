@@ -63,6 +63,7 @@ export default function PollCard({
   signedInName,
   onChange,
   onDeleted,
+  onEdit,
   toast,
 }: {
   poll: Poll;
@@ -70,15 +71,17 @@ export default function PollCard({
   signedInName?: string;
   onChange: (p: Poll) => void;
   onDeleted: (id: string) => void;
+  onEdit?: (p: Poll) => void;
   toast: (text: string, bad?: boolean) => void;
 }) {
   const [choice, setChoice] = useState('');
   const [guestName, setGuestName] = useState('');
   const [busy, setBusy] = useState(false);
   const [showVoters, setShowVoters] = useState(false);
+  const [changing, setChanging] = useState(false); // a signed-in voter is picking a different option
 
   const guest = !auth;
-  const votable = poll.canVote;
+  const votable = poll.canVote || (changing && poll.canChangeVote);
   const showResults = poll.canSeeResults;
 
   async function vote() {
@@ -89,7 +92,8 @@ export default function PollCard({
         ...(auth ?? {}), pollId: poll.id, optionId: choice, voterName: guestName, guestKey: getGuestKey(),
       });
       onChange(updated);
-      toast('Thanks, your vote is in.');
+      setChanging(false);
+      toast(changing ? 'Your vote was changed.' : 'Thanks, your vote is in.');
     } catch (e) {
       toast(e instanceof HssApiError ? e.message : 'Could not save your vote.', true);
     } finally {
@@ -140,11 +144,14 @@ export default function PollCard({
             {poll.expiresAt && poll.isOpen && <> · {closesIn(poll.expiresAt)}</>}
             {!poll.isOpen && <> · <strong className="text-vermilion">{poll.status === 'expired' ? 'Ended' : 'Closed'}</strong></>}
           </p>
-          <p className="mt-1 flex flex-wrap gap-1.5 text-[11px]">
-            <span className="rounded-full bg-ink/5 px-2 py-0.5 text-ink-light">For: {AUDIENCE_LABEL[poll.audience]}</span>
-            <span className="rounded-full bg-ink/5 px-2 py-0.5 text-ink-light">Results: {RESULTS_LABEL[poll.resultsVisibility]}</span>
-            <span className="rounded-full bg-ink/5 px-2 py-0.5 text-ink-light">Names: {NAMES_LABEL[poll.namesVisibility]}</span>
-          </p>
+          {poll.isHost && (
+            <p className="mt-1 flex flex-wrap gap-1.5 text-[11px]">
+              <span className="rounded-full bg-ink/5 px-2 py-0.5 text-ink-light">For: {AUDIENCE_LABEL[poll.audience]}</span>
+              <span className="rounded-full bg-ink/5 px-2 py-0.5 text-ink-light">Shakhas: {poll.shakhaNames.length ? poll.shakhaNames.join(', ') : 'All'}</span>
+              <span className="rounded-full bg-ink/5 px-2 py-0.5 text-ink-light">Results: {RESULTS_LABEL[poll.resultsVisibility]}</span>
+              <span className="rounded-full bg-ink/5 px-2 py-0.5 text-ink-light">Names: {NAMES_LABEL[poll.namesVisibility]}</span>
+            </p>
+          )}
         </header>
 
         <div role={votable ? 'radiogroup' : undefined} aria-label={poll.title} className="space-y-2">
@@ -200,11 +207,7 @@ export default function PollCard({
           })}
         </div>
 
-        {!showResults && (
-          <p className="text-xs text-ink-muted">
-            {poll.hasVoted ? 'Your vote is recorded. ' : ''}Results are visible to {RESULTS_LABEL[poll.resultsVisibility].toLowerCase()}.
-          </p>
-        )}
+        {!showResults && poll.hasVoted && !changing && <p className="text-xs text-ink-muted">Your vote is recorded.</p>}
         {showResults && poll.totalVotes !== null && (
           <p className="text-xs text-ink-muted">{poll.totalVotes} vote{poll.totalVotes === 1 ? '' : 's'}</p>
         )}
@@ -223,9 +226,14 @@ export default function PollCard({
             )}
             {!guest && signedInName && <p className="text-xs text-ink-muted">Voting as {signedInName}</p>}
             <div className="flex flex-wrap items-center gap-3">
-              <button type="button" className="btn-primary" disabled={busy || !choice} onClick={vote}>
-                {busy ? 'Saving…' : guest ? 'Vote with this name' : 'Vote'}
+              <button type="button" className="btn-primary" disabled={busy || !choice || (changing && choice === poll.myOptionId)} onClick={vote}>
+                {busy ? 'Saving…' : changing ? 'Save my new vote' : guest ? 'Vote with this name' : 'Vote'}
               </button>
+              {changing && (
+                <button type="button" onClick={() => { setChanging(false); setChoice(''); }} className="text-sm text-ink-light underline underline-offset-2">
+                  Cancel
+                </button>
+              )}
               {guest && (
                 <Link href="/my-shakha" className="text-sm text-marigold-dark underline underline-offset-2">
                   Sign in to vote
@@ -234,13 +242,14 @@ export default function PollCard({
             </div>
           </div>
         )}
-        {!votable && poll.isOpen && !poll.hasVoted && (
+        {!votable && poll.canChangeVote && (
+          <button type="button" onClick={() => { setChanging(true); setChoice(poll.myOptionId ?? ''); }} className="text-sm text-marigold-dark underline underline-offset-2">
+            Change my vote
+          </button>
+        )}
+        {!votable && poll.isOpen && !poll.hasVoted && guest && (
           <p className="text-xs text-ink-muted">
-            {guest ? (
-              <>This poll needs an account. <Link href="/my-shakha" className="underline">Sign in</Link> to vote.</>
-            ) : (
-              'This poll is not open to your role.'
-            )}
+            This poll needs an account. <Link href="/my-shakha" className="underline">Sign in</Link> to vote.
           </p>
         )}
 
@@ -266,6 +275,11 @@ export default function PollCard({
 
         {poll.canManage && auth && (
           <div className="flex gap-4 border-t border-ink/10 pt-3 text-sm">
+            {poll.isHost && onEdit && (
+              <button type="button" disabled={busy} onClick={() => onEdit(poll)} className="text-ink-light underline underline-offset-2">
+                Edit
+              </button>
+            )}
             <button type="button" disabled={busy} onClick={toggleActive} className="text-ink-light underline underline-offset-2">
               {poll.isOpen ? 'Close poll' : 'Reopen poll'}
             </button>
