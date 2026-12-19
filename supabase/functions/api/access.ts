@@ -46,7 +46,7 @@ export async function identify(p: any): Promise<Who> {
     if (u.shakha_id) view.add(String(u.shakha_id));
 
     return {
-      admin: u.role === "Admin",
+      admin: u.role === "Admin" || u.role === "Super Admin",
       id: userId,
       name: u.full_name ?? userId,
       viewShakhas: [...view],

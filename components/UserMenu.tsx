@@ -106,8 +106,9 @@ export function setSessionUser(userId: string, fullName: string) {
 }
 
 /** Call on admin sign-in. */
-export function setAdminSession(email: string, fullName: string) {
+export function setAdminSession(email: string, fullName: string, sessionToken?: string) {
   localStorage.setItem(ADMIN_KEY, email);
+  if (sessionToken) localStorage.setItem('hss_session_token', sessionToken);
   localStorage.setItem(ADMIN_NAME_KEY, fullName || email);
   window.dispatchEvent(new Event('hss-session-change'));
 }
@@ -118,5 +119,6 @@ export function clearSessionUser() {
   localStorage.removeItem(USER_NAME_KEY);
   localStorage.removeItem(ADMIN_KEY);
   localStorage.removeItem(ADMIN_NAME_KEY);
+  localStorage.removeItem('hss_session_token');
   window.dispatchEvent(new Event('hss-session-change'));
 }

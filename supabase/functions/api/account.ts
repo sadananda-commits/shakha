@@ -5,6 +5,11 @@ import {
   scheduleSheet, calculateAge, todayIso, nowTs, needs, isTrue, asArray, withShakha,
 } from './lib.ts';
 import { nextScheduleRow, publicActions, pick } from './public.ts';
+import { sendMail, esc } from './mail.ts';
+import { signSession } from './session.ts';
+import { isSuperEmail, ensureSuperAdmin, isAdminRole } from './super_core.ts';
+
+export { sendMail };
 
 /** Same person = same name (ignoring case, extra spaces and accents) and same date of birth. */
 const normName = (s: any) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
@@ -29,19 +34,6 @@ async function assertNotDuplicate(name: any, dob: any, excludeId?: string) {
 }
 
 const APPROVER_EMAIL = Deno.env.get('APPROVER_EMAIL') || 'khel.hss@gmail.com';
-const esc = (s: any) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-
-/** Email via Resend (https://resend.com). Needs secrets RESEND_API_KEY and MAIL_FROM. Throws if not configured. */
-export async function sendMail(to: string, subject: string, html: string, text: string) {
-  const key = Deno.env.get('RESEND_API_KEY'); const from = Deno.env.get('MAIL_FROM');
-  if (!key || !from) throw new Error('Email is not configured (RESEND_API_KEY / MAIL_FROM).');
-  const r = await fetch('https://api.resend.com/emails', {
-    method: 'POST', headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ from, to: [to], subject, html, text }),
-  });
-  if (!r.ok) throw new Error('Email provider error: ' + (await r.text()));
-}
-
 async function sendApprovalEmail(userId: string, token: string, p: any, shakha: any) {
   const base = Deno.env.get('SUPABASE_URL') + '/functions/v1/api';
   const q = '?userId=' + encodeURIComponent(userId) + '&token=' + encodeURIComponent(token);
@@ -76,7 +68,20 @@ async function decideRegistration(p: any, newStatus: 'Active' | 'Rejected') {
 function statusError(status: string) {
   if (status === 'Pending') return 'Your registration request is under review. You will be able to log in once it has been approved.';
   if (status === 'Rejected') return 'Your registration request was not approved. Please contact your Shakha coordinator.';
+  if (status === 'Disabled') return 'This account has been disabled. Please contact the portal administrator.';
   return 'This account is not active. Contact your Shakha coordinator.';
+}
+
+/**
+ * What a successful sign-in returns. An account marked "must change password" gets no last-login stamp and no
+ * session token yet; the page asks for a new password first. Only the Super Admin gets a signed token.
+ */
+async function signInResult(u: any) {
+  const mustChange = !!u.must_change_password;
+  if (!mustChange) await update('users', 'user_id', u.user_id, { last_login: nowTs() });
+  const out: any = { ...(await userSheetFull({ ...u, last_login: nowTs() })), mustChangePassword: mustChange };
+  if (u.role === 'Super Admin' && !mustChange) out.sessionToken = await signSession(u.user_id);
+  return out;
 }
 
 export const accountActions: Record<string, (p: any) => Promise<any>> = {
@@ -118,20 +123,20 @@ export const accountActions: Record<string, (p: any) => Promise<any>> = {
 
   async login(p) {
     if (!p.email || !p.password) throw new Error('Email and password are required.');
+    if (isSuperEmail(p.email)) await ensureSuperAdmin();
     const u = await userByEmail(p.email);
     if (!u || !u.password_hash || !(await bcrypt.compare(String(p.password), u.password_hash))) throw new Error('Invalid email or password.');
     if (u.account_status !== 'Active') throw new Error(statusError(u.account_status));
-    await update('users', 'user_id', u.user_id, { last_login: nowTs() });
-    return userSheetFull({ ...u, last_login: nowTs() });
+    return signInResult(u);
   },
   async adminLogin(p) {
     if (!p.email || !p.password) throw new Error('Email and password are required.');
+    if (isSuperEmail(p.email)) await ensureSuperAdmin();
     const u = await userByEmail(p.email);
-    if (!u || u.role !== 'Admin') throw new Error('Invalid email or password.');
-    if (u.account_status !== 'Active') throw new Error('This admin account is not active.');
+    if (!u || !isAdminRole(u.role)) throw new Error('Invalid email or password.');
     if (!u.password_hash || !(await bcrypt.compare(String(p.password), u.password_hash))) throw new Error('Invalid email or password.');
-    await update('users', 'user_id', u.user_id, { last_login: nowTs() });
-    return userSheetFull({ ...u, last_login: nowTs() });
+    if (u.account_status !== 'Active') throw new Error(u.account_status === 'Disabled' ? statusError('Disabled') : 'This admin account is not active.');
+    return signInResult(u);
   },
   approveRegistration: (p) => decideRegistration(p, 'Active'),
   rejectRegistration: (p) => decideRegistration(p, 'Rejected'),
@@ -166,7 +171,7 @@ export const accountActions: Record<string, (p: any) => Promise<any>> = {
     }
     return {
       user: await userSheetFull(u), shakha, nextSchedule: next ? await scheduleSheet(next) : null, scheduleActivities, participants, attendance,
-      isCoordinator: u.role === 'Shakha Coordinator', isAdmin: u.role === 'Admin',
+      isCoordinator: u.role === 'Shakha Coordinator', isAdmin: isAdminRole(u.role), isSuperAdmin: u.role === 'Super Admin',
     };
   },
 

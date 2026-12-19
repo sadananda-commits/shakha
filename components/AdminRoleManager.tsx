@@ -60,7 +60,7 @@ export default function AdminRoleManager({ adminEmail }: { adminEmail: string })
                   {u.Role}{u['Coordinator Shakhas']?.length ? ': ' + u['Coordinator Shakhas'].map(nameOf).join(', ') : ''}
                 </p>
               </div>
-              {editId !== u['User ID'] && (
+              {editId !== u['User ID'] && u.Role !== 'Super Admin' && (
                 <button onClick={() => startEdit(u)} className="text-sm text-marigold-dark hover:underline">Change role</button>
               )}
             </div>

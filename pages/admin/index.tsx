@@ -3,6 +3,8 @@ import Layout from '@/components/Layout';
 import DashboardSidebar, { SidebarItem } from '@/components/DashboardSidebar';
 import ActivityStatsPanel from '@/components/ActivityStatsPanel';
 import AdminRoleManager from '@/components/AdminRoleManager';
+import SuperAdminPanel from '@/components/SuperAdminPanel';
+import { ForgotPasswordForm, ChangePasswordForm } from '@/components/PasswordForms';
 import ParticipationStats from '@/components/ParticipationStats';
 import ShakhaLeadersCard from '@/components/ShakhaLeadersCard';
 import ScheduleActivitiesTable from '@/components/ScheduleActivitiesTable';
@@ -47,7 +49,7 @@ type ShakhaParticipantSummary = {
 
 const SESSION_KEY = 'hss_admin_email';
 
-type Section = 'overview' | 'summary' | 'areas' | 'activities' | 'participation' | 'search' | 'roles';
+type Section = 'overview' | 'summary' | 'areas' | 'activities' | 'participation' | 'search' | 'roles' | 'superadmin';
 
 export default function AdminPage() {
   const [status, setStatus] = useState<'checking' | 'loggedOut' | 'loggedIn'>('checking');
@@ -111,6 +113,12 @@ function AdminLoginForm({ onSuccess }: { onSuccess: (email: string) => void }) {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [mode, setMode] = useState<'login' | 'forgot' | 'change'>('login');
+
+  async function finish(user: User) {
+    setAdminSession(email, user['Full Name'], user.sessionToken);
+    onSuccess(email);
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -118,14 +126,28 @@ function AdminLoginForm({ onSuccess }: { onSuccess: (email: string) => void }) {
     setError('');
     try {
       const user = await callHssApi<User>('adminLogin', { email, password });
-      setAdminSession(email, user['Full Name']);
-      onSuccess(email);
+      if (user.mustChangePassword) { setMode('change'); return; }   // first sign-in with the default password
+      await finish(user);
     } catch (err) {
       setError(err instanceof HssApiError ? err.message : 'Something went wrong.');
     } finally {
       setSubmitting(false);
     }
   }
+
+  if (mode === 'forgot') return <ForgotPasswordForm initialEmail={email} onBack={() => setMode('login')} />;
+  if (mode === 'change')
+    return (
+      <ChangePasswordForm
+        email={email}
+        currentPassword={password}
+        forced
+        onDone={async (newPassword) => {
+          try { await finish(await callHssApi<User>('adminLogin', { email, password: newPassword })); }
+          catch { setMode('login'); setPassword(''); setError('Password changed. Please sign in with your new password.'); }
+        }}
+      />
+    );
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-4">
@@ -153,6 +175,9 @@ function AdminLoginForm({ onSuccess }: { onSuccess: (email: string) => void }) {
       {error && <p className="text-sm text-vermilion">{error}</p>}
       <button type="submit" disabled={submitting} className="btn-primary">
         {submitting ? 'Signing in…' : 'Sign in'}
+      </button>
+      <button type="button" onClick={() => setMode('forgot')} className="self-start text-sm text-ink-light underline underline-offset-2">
+        Forgot password?
       </button>
       <p className="text-xs text-ink-muted -mt-1">
         Signing into My Shakha with the same credentials also gives Admins full
@@ -302,6 +327,15 @@ function AdminDashboard({ adminEmail }: { adminEmail: string }) {
       onClick: () => setSection('roles'),
       active: section === 'roles',
     },
+    ...(typeof window !== 'undefined' && localStorage.getItem('hss_session_token')
+      ? [{
+          key: 'superadmin',
+          label: 'Super Admin',
+          description: 'Approve registrations, set roles, reset passwords and disable accounts.',
+          onClick: () => setSection('superadmin'),
+          active: section === 'superadmin',
+        } as SidebarItem]
+      : []),
     {
       key: 'baudhik-repository',
       label: 'Baudhik Repository',
@@ -541,6 +575,8 @@ function AdminDashboard({ adminEmail }: { adminEmail: string }) {
           {section === 'activities' && <ActivityStatsPanel adminEmail={adminEmail} />}
 
           {section === 'roles' && <AdminRoleManager adminEmail={adminEmail} />}
+
+          {section === 'superadmin' && <SuperAdminPanel adminEmail={adminEmail} />}
 
           {section === 'participation' && (
             <>

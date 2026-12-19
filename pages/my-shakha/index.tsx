@@ -5,6 +5,7 @@ import NextShakhaCard from '@/components/NextShakhaCard';
 import ActivitiesCard from '@/components/ActivitiesCard';
 import ProfileCard from '@/components/ProfileCard';
 import AddParticipantForm from '@/components/AddParticipantForm';
+import { ForgotPasswordForm, ChangePasswordForm } from '@/components/PasswordForms';
 import MyShakhaPollsPanel from '@/components/MyShakhaPollsPanel';
 import ScheduleActivitiesTable from '@/components/ScheduleActivitiesTable';
 import ShakhaLeadersCard from '@/components/ShakhaLeadersCard';
@@ -98,6 +99,7 @@ function LoginForm({
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [mode, setMode] = useState<'login' | 'forgot' | 'change'>('login');
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -105,6 +107,7 @@ function LoginForm({
     setError('');
     try {
       const user = await callHssApi<User>('login', { email, password });
+      if (user.mustChangePassword) { setMode('change'); return; }   // an admin set a temporary password
       onSuccess(user['User ID']);
     } catch (err) {
       setError(err instanceof HssApiError ? err.message : 'Something went wrong.');
@@ -112,6 +115,22 @@ function LoginForm({
       setSubmitting(false);
     }
   }
+
+  if (mode === 'forgot') return <ForgotPasswordForm initialEmail={email} onBack={() => setMode('login')} />;
+  if (mode === 'change')
+    return (
+      <ChangePasswordForm
+        email={email}
+        currentPassword={password}
+        forced
+        onDone={async (newPassword) => {
+          try {
+            const user = await callHssApi<User>('login', { email, password: newPassword });
+            onSuccess(user['User ID']);
+          } catch { setMode('login'); setPassword(''); setError('Password changed. Please sign in with your new password.'); }
+        }}
+      />
+    );
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-4">
@@ -129,6 +148,10 @@ function LoginForm({
 
       <button type="submit" disabled={submitting} className="btn-primary">
         {submitting ? 'Signing in…' : 'Sign in'}
+      </button>
+
+      <button type="button" onClick={() => setMode('forgot')} className="text-sm text-ink-light underline underline-offset-2">
+        Forgot password?
       </button>
 
       <button

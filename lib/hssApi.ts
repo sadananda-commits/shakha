@@ -8,6 +8,14 @@ const HSS_API_URL = process.env.NEXT_PUBLIC_HSS_API_URL || '';
 
 export class HssApiError extends Error {}
 
+function readSessionToken(): string {
+  try {
+    return typeof window !== 'undefined' ? window.localStorage.getItem('hss_session_token') || '' : '';
+  } catch {
+    return '';
+  }
+}
+
 export async function callHssApi<T = any>(
   action: string,
   params: Record<string, any> = {}
@@ -23,7 +31,8 @@ export async function callHssApi<T = any>(
     res = await fetch(HSS_API_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ action, ...params }),
+      // The Super Admin's signed session token (if signed in) goes along with every call.
+      body: JSON.stringify({ action, ...(readSessionToken() ? { sessionToken: readSessionToken() } : {}), ...params }),
     });
   } catch (err) {
     throw new HssApiError("We couldn't reach the server right now. Please try again.");

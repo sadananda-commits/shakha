@@ -14,7 +14,10 @@ export interface User {
   'Emergency Contact'?: string;
   'GDPR Consent'?: string;
   'Consent Date'?: string;
-  Role?: 'Participant' | 'Shakha Coordinator' | 'Admin';
+  Role?: 'Participant' | 'Shakha Coordinator' | 'Admin' | 'Super Admin';
+  // Returned by login / adminLogin only
+  mustChangePassword?: boolean;
+  sessionToken?: string;
 }
 
 export interface Participant {
@@ -136,6 +139,7 @@ export interface DashboardBundle {
   // instead of loading `shakha` directly. Backend (getMyDashboard) should
   // set this — see note in pages/coordinator/index.tsx if it isn't yet.
   isAdmin?: boolean;
+  isSuperAdmin?: boolean;
 }
 
 export interface CoordinatorSummary {

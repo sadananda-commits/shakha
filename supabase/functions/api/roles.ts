@@ -27,6 +27,7 @@ export const roleActions: Record<string, (p: any) => Promise<any>> = {
     if (!ROLES.includes(p.role)) throw new Error('Invalid role.');
     const u = await one('users', (q) => q.eq('user_id', p.userId));
     if (!u) throw new Error('User not found.');
+    if (u.role === 'Super Admin') throw new Error('The Super Admin account is fixed and cannot be changed.');
     if (p.role !== 'Participant' && u.account_status !== 'Active')
       throw new Error('Only Active accounts can be made Admin or Coordinator. Approve the account first.');
     if (String(u.email).toLowerCase() === String(admin['Email']).toLowerCase() && p.role !== 'Admin')

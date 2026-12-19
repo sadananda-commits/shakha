@@ -17,7 +17,7 @@ export const CAN_CREATE: Record<Role, string[]> = {
 };
 
 export function roleOf(userRole: string): Role {
-  return userRole === 'Admin' ? 'admin' : userRole === 'Shakha Coordinator' ? 'coordinator' : 'member';
+  return userRole === 'Admin' || userRole === 'Super Admin' ? 'admin' : userRole === 'Shakha Coordinator' ? 'coordinator' : 'member';
 }
 
 /** Does this viewer fall inside a visibility level? ('host_only' is decided separately.) */

@@ -229,7 +229,7 @@ export async function requireAdmin(email: any) {
   if (!email) throw new Error('Admin session required. Please sign in again.');
   const u = await userByEmail(email);
   if (!u) throw new Error('Admin session required. Please sign in again.');
-  if (u.role !== 'Admin') throw new Error('You do not have Admin access.');
+  if (u.role !== 'Admin' && u.role !== 'Super Admin') throw new Error('You do not have Admin access.');
   if (u.account_status !== 'Active') throw new Error('This admin account is not active.');
   return userSheet(u);
 }
@@ -247,7 +247,7 @@ export async function requireCoordinator(userId: any, shakhaId: any) {
 }
 export async function requireCoordinatorOrAdmin(userId: any, shakhaId: any) {
   const u = userId ? await one('users', (q) => q.eq('user_id', userId)) : null;
-  if (u && u.role === 'Admin') {
+  if (u && (u.role === 'Admin' || u.role === 'Super Admin')) {
     if (u.account_status !== 'Active') throw new Error('This account is not active.');
     const s = await getShakha(shakhaId);
     if (!s) throw new Error('Invalid Shakha.');
