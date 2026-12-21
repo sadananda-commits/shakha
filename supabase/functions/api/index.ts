@@ -21,6 +21,7 @@ import { actions as visitActions } from './visits.ts';
 const registry: Record<string, (p: any) => Promise<any>> = {
   ...publicActions, ...accountActions, ...coordinatorActions, ...activityActions, ...adminActions, ...roleActions,
   ...planning, ...directory, ...gallery, ...documentsActions, ...pollActions, ...linkActions, ...securityActions, ...superAdminActions,
+  ...visitActions,
 };
 
 // For these actions userId names the person being changed, not the caller.
