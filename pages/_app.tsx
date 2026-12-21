@@ -1,6 +1,7 @@
 import type { AppProps } from 'next/app';
 import Head from 'next/head';
 import '@/styles/globals.css';
+import VisitCounter from '../components/VisitCounter';
 
 export default function App({ Component, pageProps }: AppProps) {
   return (
@@ -8,7 +9,10 @@ export default function App({ Component, pageProps }: AppProps) {
       <Head>
         <meta name="viewport" content="width=device-width, initial-scale=1" />
       </Head>
-      <Component {...pageProps} />
+      <>
+        <Component {...pageProps} />
+        <VisitCounter />
+      </>
     </>
   );
 }

@@ -15,6 +15,7 @@ import { actions as pollActions } from "./polls.ts";
 import { actions as linkActions } from "./links.ts";
 import { actions as securityActions } from "./security.ts";
 import { actions as superAdminActions } from "./superadmin.ts";
+import { actions as visitActions } from './visits.ts';
 
 
 const registry: Record<string, (p: any) => Promise<any>> = {
